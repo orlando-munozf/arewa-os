@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" Version="4.0" Serie="A" Folio="201" Fecha="2026-12-01T10:00:00" SubTotal="25000" Moneda="MXN" Total="28687.5" TipoDeComprobante="I" MetodoPago="PPD" FormaPago="99">
+<cfdi:Emisor Rfc="XAXX010101000" Nombre="EMISOR DEMO" RegimenFiscal="626"/>
+<cfdi:Receptor Rfc="CPI090909GH4" Nombre="Constructora Pinos SA de CV" UsoCFDI="G03"/>
+<cfdi:Conceptos><cfdi:Concepto Importe="25000"/></cfdi:Conceptos>
+<cfdi:Impuestos TotalImpuestosTrasladados="4000" TotalImpuestosRetenidos="312.5"/>
+<cfdi:Complemento><tfd:TimbreFiscalDigital xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" UUID="DEMO1234-ABCD-4000-8000-00000000C0DE" FechaTimbrado="2026-12-01T10:01:00"/></cfdi:Complemento>
+</cfdi:Comprobante>

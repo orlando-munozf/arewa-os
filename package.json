@@ -1,0 +1,7 @@
+{
+  "name": "arewa-os",
+  "private": true,
+  "description": "Arewá OS: ventas y finanzas de Arewá México",
+  "scripts": { "build": "node build.js", "build:artifact": "node build.js artifact", "test": "node tests/run_core.js" },
+  "dependencies": { "@supabase/supabase-js": "2.120.0", "jspdf": "4.2.1" }
+}
