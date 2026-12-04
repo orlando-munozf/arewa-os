@@ -7,18 +7,20 @@ const H = s => A.normName(s).replace(/\s/g, '');
 I.PROFILES = {
   crm_finanzas: { name: 'Pestaña CRM de Finanzas Arewá', need: ['empresa', 'etapa'] },
   contactos: { name: 'Base de Datos Contactos', need: ['nombre'] },
+  ingresos: { name: 'Pestaña INGRESOS (ventas, facturas, cobros y costos)', need: ['empresa', 'total'] },
+  presupuesto: { name: 'Pestaña PRESUPUESTO (gastos de estructura)', need: ['concepto', 'cantidad'] },
   meta_leads: { name: 'Leads de Meta Ads (CSV)', need: [] },
   leads: { name: 'Leads genéricos', need: [] },
 };
 const ALIASES = {
   empresa: ['empresa', 'company', 'companyname', 'compania', 'cuenta'],
   nombre: ['nombre', 'fullname', 'name', 'contacto', 'nombrecompleto'],
-  producto: ['producto', 'product'],
+  producto: ['producto', 'product', 'productoservicio'],
   email: ['email', 'correo', 'correoelectronico', 'mail'],
   telefono: ['telefono', 'phone', 'phonenumber', 'celular', 'whatsapp'],
   valor: ['valorestimado', 'valor', 'monto'],
   calificacion: ['calificacion'],
-  mes: ['mes'],
+  mes: ['mes', 'mesdefacturacion'],
   ultima_actividad: ['ultimaactividad'],
   etapa: ['etapa'],
   status: ['status', 'estatus', 'estado'],
@@ -33,6 +35,16 @@ const ALIASES = {
   utm_source: ['utmsource'], utm_medium: ['utmmedium'], utm_campaign: ['utmcampaign'], utm_content: ['utmcontent'], utm_term: ['utmterm'],
   canal: ['canal', 'channel', 'fuente'],
   necesidad: ['necesidad', 'need', 'comentarios'],
+  total: ['total', 'totalfacutrado', 'totalfacturado', 'importe'],
+  cobrado: ['cobrado', 'recibido'],
+  iva: ['iva'],
+  gasto: ['gastooperativo'],
+  comisiones: ['comisiones', 'comision'],
+  anio: ['ano', 'anio', 'year'],
+  fecha_fact: ['fechadefacturacion'],
+  fecha_pago: ['fechadepago', 'fechadepagoprogramada'],
+  forma: ['formadepago'],
+  concepto: ['concepto'], categoria: ['categoria'], cantidad: ['cantidad'], prioridad: ['prioridad'],
 };
 I.mapHeaders = function (headers) {
   const m = {};
@@ -41,6 +53,8 @@ I.mapHeaders = function (headers) {
 };
 I.detect = function (headers) {
   const m = I.mapHeaders(headers);
+  if (m.empresa !== undefined && m.total !== undefined && (m.cobrado !== undefined || m.iva !== undefined) && m.etapa === undefined) return 'ingresos';
+  if (m.concepto !== undefined && m.cantidad !== undefined) return 'presupuesto';
   if (m.empresa !== undefined && m.etapa !== undefined) return 'crm_finanzas';
   if (m.campaign_name !== undefined || m.adset !== undefined || m.utm_source !== undefined) return 'meta_leads';
   if (m.nombre !== undefined && headers.length <= 6 && m.etapa === undefined) return 'contactos';
@@ -70,7 +84,7 @@ const key = s => A.normName(s).replace(/\s+/g, ' ').trim();
 
 I.stage = function (text, fileName, profile, store, opts) {
   opts = opts || {};
-  const rows = A.parseCSV(text);
+  const rows = opts.rows || A.parseCSV(text);
   if (rows.length < 2) return { error: 'El archivo no tiene filas de datos.' };
   const headers = rows[0].map(h => String(h).trim());
   profile = profile || I.detect(headers);
@@ -78,27 +92,44 @@ I.stage = function (text, fileName, profile, store, opts) {
   const missingCols = (I.PROFILES[profile].need || []).filter(f => m[f] === undefined);
   if (missingCols.length) return { error: 'Faltan columnas: ' + missingCols.join(', ') };
   const sourceName = (opts.sourceName || fileName || 'archivo').trim();
-  const batch = { id: A.uid('lote'), source_name: sourceName, file_name: fileName, profile, file_hash: A.hash(text), headers, created_at: A.nowISO(), status: 'previsualizacion', rows_total: rows.length - 1 };
+  const batch = { id: A.uid('lote'), source_name: sourceName, file_name: fileName, profile, file_hash: A.hash(text || JSON.stringify(rows)), headers, created_at: A.nowISO(), status: 'previsualizacion', rows_total: rows.length - 1 };
   const M = store.model();
   const imported = new Map(M.srcRecords.filter(r => r.source_name === sourceName && r.decision === 'importado').map(r => [r.hash, r]));
   const seen = new Map();
   const get = (r, f) => (m[f] === undefined ? '' : String(r[m[f]] ?? '').trim());
   const out = [];
+  const occ = new Map(), firstRow = new Map();
+  /* solo la tabla contigua de encabezados: las celdas de resumen a la derecha no forman parte de la fila */
+  const c0 = Math.max(0, headers.findIndex(h => h !== '')); let c1 = c0; while (c1 < headers.length && headers[c1] !== '') c1++;
+  const cols = Array.from({ length: c1 - c0 }, (_, i) => i + c0);
+  const byRow = new Map(M.srcRecords.filter(x => x.source_name === sourceName && x.decision === 'importado').map(x => [x.row_number, x]));
+  const ctx = { cfg: store.cfg, year: opts.year || null, legacyPaid: m.cobrado !== undefined && H(headers[m.cobrado]) === 'recibido' };
   rows.slice(1).forEach((r, idx) => {
-    const rowNumber = idx + 2;
-    const raw = Object.fromEntries(headers.map((h, i) => [h, r[i] ?? '']));
-    const hash = A.hash(sourceName + '|' + headers.map((h, i) => String(r[i] ?? '').trim()).join('␟'));
+    const rowNumber = (opts.headerRow || 1) + idx + 1;
+    if (!r || !r.some(c => String(c ?? '').trim() !== '')) return;
+    if (profile === 'ingresos' && !get(r, 'empresa') && !get(r, 'producto')) return;
+    if (profile === 'presupuesto' && !get(r, 'concepto')) return;
+    const raw = Object.fromEntries(cols.map(i => [headers[i], r[i] ?? '']));
+    const content = cols.map(i => String(r[i] ?? '').trim()).join('␟');
+    const n = (occ.get(content) || 0) + 1; occ.set(content, n);
+    /* filas idénticas: en INGRESOS son ventas distintas (la hoja no tiene ID); el número de aparición mantiene la idempotencia */
+    const hash = A.hash(sourceName + '|' + content + (profile === 'ingresos' && n > 1 ? '|#' + n : ''));
     const row = { rowNumber, raw, hash, issues: [], notes: [], action: 'importar' };
     if (imported.has(hash)) { row.action = 'excluir'; row.already = true; row.notes.push('Ya importada en un lote anterior: no se duplica'); out.push(row); return; }
-    if (seen.has(hash)) { row.action = 'revisar'; row.dupOfRow = seen.get(hash); row.issues.push(`Idéntica a la fila ${seen.get(hash)}: no se fusiona sin aprobación`); }
-    else seen.set(hash, rowNumber);
-    const company = get(r, 'empresa'), name = get(r, 'nombre'), email = get(r, 'email'), phone = get(r, 'telefono');
+    const prevRow = byRow.get(rowNumber);
+    if (prevRow && prevRow.hash !== hash) { row.action = 'excluir'; row.changed = true; row.issues.push(`Esta fila cambió desde la importación del ${A.fmtDate((prevRow.created_at || '').slice(0, 10))}: no se duplica; actualiza ese registro en el OS`); }
+    if (n > 1 && profile === 'ingresos') row.notes.push(`Igual a la fila ${firstRow.get(content)}: la hoja no tiene ID, se importa como venta aparte`);
+    else if (n > 1) { row.action = 'revisar'; row.dupOfRow = firstRow.get(content); row.issues.push(`Idéntica a la fila ${firstRow.get(content)}: no se fusiona sin aprobación`); }
+    if (n === 1) firstRow.set(content, rowNumber);
+    const company = I.canon(get(r, 'empresa')), name = get(r, 'nombre'), email = get(r, 'email'), phone = get(r, 'telefono');
     row.company = company; row.contact = name; row.email = email; row.phone = phone;
     // cuenta y contacto
     if (company) {
       const am = A.calc.matchAccounts(company, M.accounts);
       row.accountMatch = am[0] || null;
-      if (am[0] && am[0].level === 'probable') row.notes.push(`Cuenta probable existente: ${am[0].name}`);
+      if (am[0] && am[0].level === 'probable') row.notes.push(`Cuenta existente: ${am[0].name}`);
+      else if (am[0] && opts.onlyKnown) { row.forceExisting = true; row.notes.push(`Cuenta existente parecida: ${am[0].name} (${Math.round(am[0].s * 100)}%)`); }
+      else if (am[0] && profile === 'ingresos') row.notes.push(`Hay una cuenta parecida (${am[0].name}, ${Math.round(am[0].s * 100)}%): se crea aparte salvo que elijas usarla`);
       else if (am[0]) { row.issues.push(`Cuenta parecida: ${am[0].name} (${Math.round(am[0].s * 100)}%) · confirmar`); if (row.action === 'importar') row.action = 'revisar'; }
     }
     if (name || email || phone) {
@@ -128,9 +159,14 @@ I.stage = function (text, fileName, profile, store, opts) {
       if (get(r, 'mes')) row.notes.push(`Mes «${get(r, 'mes')}» se conserva; no es fecha de cierre`);
       if (/core|brava|nurami/i.test(row.legacy.producto)) row.notes.push('Producto histórico (CORE/Brava): se conserva el nombre, no se reclasifica');
       if (!company) { row.issues.push('Sin empresa'); row.action = 'revisar'; }
+    } else if (profile === 'ingresos') {
+      I.rowIngresos(row, k => get(r, k), company, ctx);
+    } else if (profile === 'presupuesto') {
+      I.rowPresupuesto(row, k => get(r, k));
     } else if (profile === 'contactos') {
       row.entity = 'contacto';
       if (!name && !email && !phone) { row.action = 'excluir'; row.issues.push('Fila sin datos de contacto'); }
+      else if (opts.onlyKnown && !row.accountMatch) { row.action = 'excluir'; row.issues.push(company ? 'Su empresa no está en tus ventas ni en el CRM: no se carga (sin datos personales innecesarios)' : 'Sin empresa: no se carga'); }
       if (row.contactMatch && row.contactMatch.level === 'exacto') { row.action = 'revisar'; row.issues.push('Ya existe un contacto con el mismo correo'); }
     } else {
       row.entity = 'lead';
@@ -163,12 +199,14 @@ I.commit = function (st, decisions, store) {
     const prov = { import_batch_id: batch.id, source: 'importacion', source_row: row.rowNumber, external_source_id: row.hash };
     let accountId = null;
     if (row.company) {
-      const useExisting = dec.account === 'existente' || (dec.account === undefined && row.accountMatch && row.accountMatch.level === 'probable');
+      const useExisting = dec.account === 'existente' || (dec.account === undefined && row.accountMatch && (row.accountMatch.level === 'probable' || row.forceExisting));
       if (useExisting && row.accountMatch) accountId = row.accountMatch.id;
       else if (accCache[A.normName(row.company)]) accountId = accCache[A.normName(row.company)];
       else { const a = S.put('accounts', Object.assign({ name: row.company, name_original: row.company, relation: 'Prospecto', owner: S.cfg.owner }, prov)); accountId = a.id; created.push(['accounts', a.id]); report.cuentas++; }
       accCache[A.normName(row.company)] = accountId;
     }
+    if (st.profile === 'ingresos') { I.commitVenta(S, row, dec, st, accountId, prov, created, report); S.put('source_records', Object.assign({}, srcBase, { decision: 'importado', created })); report.importados++; continue; }
+    if (st.profile === 'presupuesto') { report.partidas = (report.partidas || 0) + 1; S.put('source_records', Object.assign({}, srcBase, { decision: 'importado', created, item: row.item })); report.importados++; continue; }
     let contactId = null;
     if (row.contact || row.email || row.phone) {
       if (row.contactMatch && (dec.contact === 'existente' || (dec.contact === undefined && row.contactMatch.level === 'exacto'))) contactId = row.contactMatch.id;
@@ -213,6 +251,7 @@ I.commit = function (st, decisions, store) {
     S.put('source_records', Object.assign({}, srcBase, { decision: 'importado', created }));
     report.importados++;
   }
+  if (st.profile === 'presupuesto') I.commitPresupuesto(S, st, decisions, batch, report);
   batch.report = report; batch.rows_ok = report.importados; batch.rows_error = report.pendientes;
   S.put('import_batches', batch);
   return { ok: true, batch, report };
@@ -236,7 +275,139 @@ I.rollback = function (batchId, store, force) {
     }
     S.patch('source_records', r.id, { decision: 'revertido', reverted_at: A.nowISO() });
   }
-  const b = S.get('import_batches', batchId); if (b) S.patch('import_batches', batchId, { status: 'revertido', reverted_at: A.nowISO() });
+  const b = S.get('import_batches', batchId);
+  if (b && b.prev_fin) { const cur = S.get('config', 'main'); if (cur) S.patch('config', 'main', { fin: Object.assign({}, cur.fin || {}, b.prev_fin) }, 'reversión de presupuesto importado'); }
+  if (b) S.patch('import_batches', batchId, { status: 'revertido', reverted_at: A.nowISO() });
   return { ok: true, removed: n, touched };
+};
+/* ---------- hoja «Finanzas Arewá»: ventas (INGRESOS), presupuesto y libro completo ---------- */
+const r2 = v => Math.round((+v || 0) * 100) / 100;
+const money = v => A.fmtMoney(v, { cents: true });
+I.MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+/* mismas empresas escritas distinto en la hoja → una sola cuenta. La lista vive en la base (Ajustes: accountAliases), no en el código */
+I.canon = name => { const k = A.normName(name || ''); const al = (A.S && A.S.cfg && A.S.cfg.accountAliases) || {}; return al[k] || String(name || '').trim(); };
+/* línea por producto (propuesta; se ajusta en la vista previa) */
+I.lineFor = p => { const s = A.normName(p || ''); if (/brava|sprint|scanner|silver|gold|nurami/.test(s)) return 'otros'; if (/\bcore\b/.test(s)) return 'core'; return 'arewa'; };
+const monthOf = v => { if (v === '' || v === null || v === undefined) return null; const n = A.num(v); if (n && n >= 1 && n <= 12) return Math.round(n); const i = I.MESES.indexOf(A.normName(v)); return i >= 0 ? i + 1 : null; };
+
+I.rowIngresos = function (row, get, company, ctx) {
+  row.entity = 'venta';
+  const rate = (ctx.cfg && ctx.cfg.ivaRate) || 0.16;
+  const product = get('producto') || 'Sin producto';
+  const fFact = A.parseLooseDate(get('fecha_fact')), fPago = A.parseLooseDate(get('fecha_pago'));
+  const year = Math.round(A.num(get('anio')) || ctx.year || (fFact ? +fFact.slice(0, 4) : 0)) || null;
+  const month = monthOf(get('mes')) || (fFact ? +fFact.slice(5, 7) : null);
+  if (!company) { row.issues.push('Sin empresa'); row.action = 'revisar'; }
+  if (!year || !month) { row.issues.push('Sin mes o año de facturación'); row.action = 'revisar'; }
+  const period = year && month ? `${year}-${A.pad(month)}` : null;
+  const date = period ? (fFact && fFact.slice(0, 7) === period ? fFact : period + '-01') : fFact;
+  if (fFact && period && fFact.slice(0, 7) !== period) row.notes.push(`La fecha de la hoja (${A.fmtDate(fFact)}) no cae en el mes de facturación: se usa el mes ${month}/${year}`);
+  const rawTotal = get('total'); let total = A.num(rawTotal); const cob = A.num(get('cobrado'));
+  if (total === null && rawTotal && cob !== null) { total = cob; row.issues.push(`El total dice «${rawTotal}»: se propone el cobrado (${money(cob)})`); row.action = 'revisar'; }
+  const gasto = A.num(get('gasto')) || 0, com = A.num(get('comisiones')) || 0;
+  if (!total || total <= 0) {
+    if (gasto || com) { row.issues.push(`Venta en $0 con costos de ${money(gasto + com)}: ¿cortesía o falta el monto?`); row.action = 'revisar'; }
+    else { row.issues.push('Sin monto'); row.action = 'excluir'; }
+    total = 0;
+  }
+  const ivaH = A.num(get('iva')) || 0;
+  const billing = ivaH > 0 ? 'factura' : 'efectivo';
+  const net = billing === 'factura' ? r2(total / (1 + rate)) : r2(total);
+  if (billing === 'factura') row.notes.push(`Con factura: la hoja pone IVA ${money(ivaH)} (16% del total); se toma el total con IVA → neto ${money(net)}. El XML lo corrige`);
+  else row.notes.push('Sin IVA en la hoja → venta sin factura: el total es el neto');
+  const status = get('status');
+  let paid;
+  if (ctx.legacyPaid) {
+    if (cob && cob > 0) { paid = /pagad/i.test(status) && cob < total ? total : cob; if (paid > cob) row.notes.push(`La hoja dice recibido ${money(cob)} pero status «${status}»: se toma cobrado completo`); }
+    else paid = /pendiente|proceso/i.test(status) ? 0 : total;
+    if (!(cob > 0) && paid > 0) row.notes.push(`Cobro supuesto por el status «${status || 'sin status'}» (la hoja no trae lo recibido)`);
+  } else paid = cob !== null ? cob : (/pagad/i.test(status) ? total : 0);
+  paid = r2(Math.min(paid, total || paid));
+  const pending = r2(total - paid);
+  if (pending > 1) {
+    if (ctx.legacyPaid) { row.issues.push(`Queda por cobrar ${money(pending)} de ${year}: ¿ya se cobró?`); if (row.action === 'importar') row.action = 'revisar'; }
+    else row.notes.push(`Por cobrar ${money(pending)}${status ? ` (status «${status}»)` : ''}`);
+  }
+  if (/^(orlando mu[nñ]oz|arew[aá])$/i.test(A.strip(company || ''))) { row.issues.push('El cliente es Arewá u Orlando: ¿movimiento interno?'); if (row.action === 'importar') row.action = 'revisar'; }
+  /* fecha de cobro: la de la hoja si es coherente con el mes; si es anterior (copia de otra fila), el mes de facturación */
+  const payDate = fPago && date && fPago >= A.addDays(date, -31) ? fPago : date;
+  if (fPago && payDate !== fPago) row.notes.push(`Fecha de pago de la hoja (${A.fmtDate(fPago)}) anterior al mes: el cobro se fecha ${A.fmtDate(payDate)}`);
+  row.line = I.lineFor(product);
+  row.sale = { product, company, year, month, date, fFact, fPago, payDate, method: get('forma') || null, total: r2(total), ivaH: r2(ivaH), billing, net, paid, pending, gasto: r2(gasto), com: r2(com), status };
+};
+
+I.rowPresupuesto = function (row, get) {
+  row.entity = 'presupuesto';
+  const monto = A.num(get('cantidad'));
+  row.item = { concepto: get('concepto'), categoria: get('categoria') || null, monto: monto === null ? null : r2(monto), prioridad: get('prioridad') || null };
+  if (monto === null) { row.issues.push('Sin monto'); row.action = 'revisar'; }
+  if (/director/i.test(row.item.concepto)) { row.action = 'excluir'; row.issues.push('Es tu compensación (fijo + variable), no gasto de estructura: ya vive en Ajustes › Finanzas'); }
+  else row.notes.push('Entra al presupuesto mensual de estructura');
+};
+
+I.commitVenta = function (S, row, dec, st, accountId, prov, created, report) {
+  const v = row.sale, cfg = S.cfg;
+  const line = dec.line || (st.lineMap && st.lineMap[v.product]) || row.line;
+  const ct = S.put('contracts', Object.assign({
+    opportunity_id: null, proposal_id: null, account_id: accountId, value_net: v.net, value_total: null, contracted_at: v.date,
+    acceptance_doc: 'Venta registrada en la hoja Finanzas Arewá', payload: null, handoff_status: 'histórico', historic: true,
+    product_label: v.product, line, billing: v.billing, credit_days: null, start_date: v.date, end_date: v.date, est_hours: null, est_variable: null,
+    legacy: { mes: v.month, anio: v.year, fecha_facturacion: v.fFact, fecha_pago: v.fPago, forma_pago: v.method, total: v.total, iva_hoja: v.ivaH, status: v.status },
+  }, prov));
+  created.push(['contracts', ct.id]); report.ventas = (report.ventas || 0) + 1;
+  let invId = null;
+  if (v.billing === 'factura' && v.total > 0) {
+    const inv = S.put('invoices', Object.assign({}, prov, {
+      id: 'inv-hoja-' + row.hash.slice(0, 12), uuid: null, source: 'hoja', serie: null, folio: null, issued_at: v.date, contract_id: ct.id, opportunity_id: null, account_id: accountId,
+      rfc_receptor: null, receptor: v.company, subtotal: v.net, iva: r2(v.total - v.net), retenciones: 0, total: v.total, metodo: null, forma: null, status: 'vigente',
+      due_date: A.addDays(v.date, cfg.fin.creditDaysDefault || 30), xml_name: null, pdf_name: null, iva_estimado: true,
+    }));
+    invId = inv.id; created.push(['invoices', inv.id]); report.facturas = (report.facturas || 0) + 1;
+  }
+  if (v.paid > 0) {
+    const p = S.put('payments', Object.assign({}, prov, { contract_id: ct.id, invoice_id: invId, amount: v.paid, date: v.payDate, method: v.method || 'Transferencia', source: 'hoja', account_id: null }));
+    created.push(['payments', p.id]); report.cobros = (report.cobros || 0) + 1;
+  }
+  for (const [amt, cat, note] of [[v.gasto, 'Otro', 'Gasto operativo de la venta (hoja)'], [v.com, 'Comisión de socio', 'Comisión (hoja)']]) {
+    if (!(amt > 0)) continue;
+    const x = S.put('expenses', Object.assign({}, prov, { kind: 'directo', category: cat, note, contract_id: ct.id, account_id: null, date: v.date, subtotal: amt, iva: 0, total: amt, has_invoice: false, supplier: null, source: 'hoja' }));
+    created.push(['expenses', x.id]); report.gastos = (report.gastos || 0) + 1;
+  }
+};
+
+I.commitPresupuesto = function (S, st, decisions, batch, report) {
+  const items = st.rows.filter(r => !r.already && ((decisions[r.rowNumber] || {}).action || r.action) === 'importar' && r.item && r.item.monto !== null).map(r => r.item);
+  const cur = S.get('config', 'main') || { id: 'main' };
+  const fin = Object.assign({}, cur.fin || {});
+  batch.prev_fin = { structureBudget: fin.structureBudget ?? null, budgetItems: fin.budgetItems ?? null };
+  fin.structureBudget = r2(A.sum(items.map(i => i.monto)));
+  fin.budgetItems = items;
+  S.put('config', Object.assign({}, cur, { id: 'main', fin }), 'presupuesto importado de la hoja');
+  report.presupuesto = fin.structureBudget;
+};
+
+/* libro .xlsx: qué pestaña es qué, dónde está su encabezado y si se importa */
+I.SKIP = [[/objetivos/i, 'Gastos personales: no van al OS'], [/historial/i, 'Repite filas que ya están en INGRESOS 2025'], [/an[aá]lisis/i, 'Son fórmulas de la hoja: el OS hace ese cálculo']];
+I.ORDER = ['ingresos', 'crm_finanzas', 'contactos', 'presupuesto'];
+I.analyzeBook = function (book) {
+  return book.sheets.map((sh, i) => {
+    let best = -1, bestN = 0;
+    for (let k = 0; k < Math.min(25, sh.rows.length); k++) { const n = Object.keys(I.mapHeaders((sh.rows[k] || []).map(String))).length; if (n > bestN) { bestN = n; best = k; } }
+    const skip = I.SKIP.find(([re]) => re.test(sh.name));
+    const headers = best >= 0 ? (sh.rows[best] || []).map(h => String(h ?? '').trim()) : [];
+    const profile = skip || bestN < 2 ? null : I.detect(headers);
+    const m = I.mapHeaders(headers);
+    const data = best >= 0 ? sh.rows.slice(best + 1).filter(r => r.some(c => String(c ?? '').trim() !== '')).filter(r => profile === 'ingresos' ? (r[m.empresa] || r[m.producto]) : profile === 'presupuesto' ? r[m.concepto] : profile === 'crm_finanzas' ? r[m.empresa] : profile === 'contactos' ? r[m.nombre] : true) : [];
+    const yr = (sh.name.match(/(20\d\d)/) || [])[1];
+    /* cifras de control que la propia hoja calcula (para cuadrar) */
+    const control = {};
+    for (const r of sh.rows) for (let c = 0; c < r.length - 1; c++) { const k = A.normName(String(r[c] ?? '')); if (k === 'total cobrado' || k === 'total pendiente') control[k === 'total cobrado' ? 'cobrado' : 'pendiente'] = A.num(r[c + 1]); }
+    return { i, name: sh.name, hidden: sh.hidden, headerRow: best + 1, headers, profile, rows: data.length, year: yr ? +yr : null, skip: skip ? skip[1] : profile ? null : 'No se reconoce el formato', control, sourceName: 'Finanzas Arewá · ' + sh.name };
+  }).sort((a, b) => (a.profile ? I.ORDER.indexOf(a.profile) : 9) - (b.profile ? I.ORDER.indexOf(b.profile) : 9) || (a.year || 0) - (b.year || 0));
+};
+I.stageSheet = function (book, info, store) {
+  const sh = book.sheets[info.i];
+  const rows = sh.rows.slice(info.headerRow - 1).map(r => r.map(c => (c === null || c === undefined ? '' : c)));
+  return I.stage(null, book.fileName, info.profile, store, { rows, headerRow: info.headerRow, sourceName: info.sourceName, year: info.year, onlyKnown: info.profile === 'contactos' });
 };
 })();

@@ -77,7 +77,7 @@ A.ArtifactDbAdapter = class {
 /* Supabase (os.arewamx.com): un documento por registro en public.crm_docs.
    Solo lee y escribe quien tiene sesión con verificación en dos pasos y es owner de la organización (RLS en la base). */
 A.SupabaseAdapter = class {
-  constructor(sb, org) { this.sb = sb; this.org = org; this.kind = 'supabase'; this.label = 'Base privada · sesión con verificación en dos pasos'; this.q = {}; this.pending = 0; this.loadedAt = 0; }
+  constructor(sb, org) { this.sb = sb; this.org = org; this.kind = 'supabase'; this.label = 'Base privada · sesión con verificación en dos pasos'; this.q = {}; this.buf = new Map(); this.flushQueued = false; this.pending = 0; this.loadedAt = 0; }
   async fetchAll() {
     const out = {}; for (const c of A.COLLS) out[c] = {};
     const step = 1000;
@@ -103,7 +103,8 @@ A.SupabaseAdapter = class {
       this.loadedAt = Date.now(); store.version++; store.emit('remote'); return true;
     } catch (e) { store.warn = 'No se pudo actualizar desde la base (' + ((e && e.message) || e) + '). Lo que ves puede no estar al día.'; store.emit('error'); return false; }
   }
-  chain(key, fn, store) {
+  /* todas las operaciones van en fila (orden garantizado); las escrituras se agrupan en lotes */
+  enqueue(fn, store) {
     this.pending++; store.emit('saving');
     const run = async () => {
       let err = null;
@@ -114,10 +115,32 @@ A.SupabaseAdapter = class {
       if (err) { store.warn = 'No se guardó un cambio (' + ((err && (err.message || err.code)) || 'error') + '). Recarga para ver lo que sí quedó.'; store.emit('error'); }
       this.pending--; store.savedAt = A.nowISO(); store.emit('saved');
     };
-    this.q[key] = (this.q[key] || Promise.resolve()).then(run);
+    this.q._p = (this.q._p || Promise.resolve()).then(run);
+    return this.q._p;
   }
-  write(c, id, o, store) { const body = { organization_id: this.org, coll: c, id: String(id), data: clean(o) }; this.chain(c + '/' + id, () => this.sb.from('crm_docs').upsert(body, { onConflict: 'organization_id,coll,id' }), store); }
-  remove(c, id, store) { this.chain(c + '/' + id, () => this.sb.from('crm_docs').delete().eq('organization_id', this.org).eq('coll', c).eq('id', String(id)), store); }
+  async flush() {
+    this.flushQueued = false;
+    const rows = [...this.buf.values()]; this.buf.clear();
+    let firstErr = null;
+    for (let i = 0; i < rows.length; i += 200) {
+      const chunk = rows.slice(i, i + 200);
+      const r = await this.sb.from('crm_docs').upsert(chunk, { onConflict: 'organization_id,coll,id' });
+      if (!r.error) continue;
+      if (/fetch|network|timeout|load failed|JWT|5\d\d/i.test(String(r.error.message || r.error.code))) {
+        for (const row of rows.slice(i)) { const k = row.coll + '/' + row.id; if (!this.buf.has(k)) this.buf.set(k, row); }
+        throw r.error; /* se reintenta con lo que quedó pendiente; no se pierde nada */
+      }
+      /* un registro rechazado no tumba el lote: se reintenta uno por uno para aislarlo */
+      for (const row of chunk) { const r1 = await this.sb.from('crm_docs').upsert(row, { onConflict: 'organization_id,coll,id' }); if (r1.error && !firstErr) firstErr = Object.assign({}, r1.error, { message: `${row.coll}/${row.id}: ${r1.error.message}` }); }
+    }
+    if (firstErr) throw firstErr;
+    return null;
+  }
+  write(c, id, o, store) {
+    this.buf.set(c + '/' + id, { organization_id: this.org, coll: c, id: String(id), data: clean(o) });
+    if (!this.flushQueued) { this.flushQueued = true; this.enqueue(async () => { await new Promise(r => setTimeout(r, 80)); return this.flush(); }, store); }
+  }
+  remove(c, id, store) { this.buf.delete(c + '/' + id); this.enqueue(() => this.sb.from('crm_docs').delete().eq('organization_id', this.org).eq('coll', c).eq('id', String(id)), store); }
   close() {}
 };
 A.SUPABASE_MAP = {

@@ -199,7 +199,7 @@ A.DEFAULT_CONFIG = {
     confirmWays: ['Llamada', 'Correo', 'Mensaje', 'Reunión', 'Otro'],
     aosSources: ['Lo dijo el cliente', 'Reunión o llamada', 'Correo o documento', 'Dato verificado (web, redes, referencia)', 'Observación propia', 'Otro'],
   },
-  lines: [{ k: 'arewa', name: 'Arewá corporativo' }, { k: 'core', name: 'CORE' }],
+  lines: [{ k: 'arewa', name: 'Arewá corporativo' }, { k: 'core', name: 'CORE' }, { k: 'otros', name: 'Otros ingresos (Brava, histórico)' }],
   /* propuesta formal (PDF) · inspirada en el formato de cotización de Arewá México */
   proposal: {
     vigenciaDays: 30, issuer: 'AREWÁ MÉXICO', tagline: 'Personas · Cultura · Desarrollo', signer: 'Orlando Muñoz F.',

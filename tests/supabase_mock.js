@@ -33,7 +33,7 @@
     if (q.table === 'memberships') return { data: st.user ? [{ organization_id: ORG, role: 'owner' }] : [], error: null };
     if (q.table !== 'crm_docs') return { data: [], error: null };
     if (st.aal !== 'aal2') return q.op === 'select' ? { data: [], error: null } : { data: null, error: { message: 'new row violates row-level security policy' } };
-    if (q.op === 'upsert') { st.docs[key(q.body)] = JSON.parse(JSON.stringify(q.body)); save(); return { data: null, error: null }; }
+    if (q.op === 'upsert') { for (const b of [].concat(q.body)) st.docs[key(b)] = JSON.parse(JSON.stringify(b)); globalThis.__upserts = (globalThis.__upserts || 0) + 1; save(); return { data: null, error: null }; }
     if (q.op === 'delete') { const f = Object.fromEntries(q.filters); delete st.docs[f.organization_id + '|' + f.coll + '|' + f.id]; save(); return { data: null, error: null }; }
     const rows = Object.values(st.docs).filter(r => q.filters.every(([k, v]) => r[k] === v)).map(r => ({ coll: r.coll, id: r.id, data: r.data }));
     const [a, z] = q.rng || [0, 999];

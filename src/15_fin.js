@@ -140,7 +140,7 @@ F.model = function (M) {
   const closes = Object.fromEntries(arr('closes').map(c => [c.month, c]));
   const cts = M.contracts.slice().sort((a, b) => (b.contracted_at || '').localeCompare(a.contracted_at || ''));
   const line = ct => ct.line || (M.oppById[ct.opportunity_id] || {}).line || 'arewa';
-  const sales = cts.map(ct => ({ ct, opp: M.oppById[ct.opportunity_id] || {}, acc: M.acById[ct.account_id] || {}, line: line(ct), st: F.saleStatus(ct, invs, pays, cfg, t), var: F.estVariable(ct) }));
+  const sales = cts.map(ct => ({ ct, opp: M.oppById[ct.opportunity_id] || (ct.historic ? { name: (ct.product_label || 'Venta') + ' · histórico' } : {}), acc: M.acById[ct.account_id] || {}, line: line(ct), st: F.saleStatus(ct, invs, pays, cfg, t), var: F.estVariable(ct) }));
   const fin = { cfg, invs, pays, exps, owner, accts, closes, sales, line };
   fin.invState = inv => F.invState(inv, pays, t);
   // liquidez: saldo real capturado + movimientos posteriores
@@ -175,7 +175,7 @@ F.monthFin = function (fin, M, key) {
   fin._mc = fin._mc || {};
   if (fin._mc[key]) return fin._mc[key];
   const a = key + '-01', b = A.monthEnd(a), inM = d => A.inRange(d, a, b), prev = F.prevKey(key), cfg = fin.cfg;
-  const byLine = () => ({ arewa: 0, core: 0 });
+  const byLine = () => ({ arewa: 0, core: 0, otros: 0 });
   const out = { key, contratado: 0, contratadoL: byLine(), facturado: 0, facturadoTotal: 0, cobrado: 0, devengado: 0, devengadoL: byLine(), variable: 0, costosExternos: 0, estructura: 0, fijo: cfg.fin.fixedPay || 0, projects: [], estimated: false, varUnknown: 0, closed: !!(fin.closes[key] && fin.closes[key].closed) };
   for (const s of fin.sales) {
     const ct = s.ct;
@@ -206,14 +206,21 @@ F.monthFin = function (fin, M, key) {
   return out;
 };
 /* venta sugerida para una factura: RFC, nombre y monto por facturar */
+/* referencia de una venta histórica para casar un XML: total de su factura estimada o, si no tenía factura, el total de la hoja */
+F.histRef = (fin, ct) => { const mine = fin.invs.filter(i => i.contract_id === ct.id && i.status !== 'cancelada'); const h = mine.find(i => i.source === 'hoja'); return h ? +h.total : mine.length ? null : +((ct.legacy || {}).total || 0) || null; };
 F.matchSale = function (fin, cfdi) {
-  const rfc = (cfdi.receptor || {}).rfc, nm = (cfdi.receptor || {}).nombre;
-  return fin.sales.filter(s => s.st.billing !== 'efectivo').map(s => {
+  const rfc = (cfdi.receptor || {}).rfc, nm = (cfdi.receptor || {}).nombre, ym = (cfdi.fecha || '').slice(0, 7);
+  return fin.sales.filter(s => s.st.billing !== 'efectivo' || s.ct.historic).map(s => {
     let sc = 0; const why = [];
     if (rfc && s.acc.rfc && s.acc.rfc.toUpperCase() === rfc) { sc += 3; why.push('RFC'); }
     const sim = nm ? Math.max(A.similarity(nm, s.acc.name || ''), A.similarity(nm, s.acc.legal_name || '')) : 0;
     if (sim >= 0.6) { sc += 1.5 * sim; why.push('nombre'); }
-    if (s.st.unbilled > TOL && Math.abs(s.st.unbilled - cfdi.subtotal) <= TOL) { sc += 2; why.push('monto exacto por facturar'); }
+    if (s.ct.historic) {
+      const ref = F.histRef(fin, s.ct);
+      if (ref === null || Math.abs(ref - cfdi.total) > Math.max(5, cfdi.total * 0.03)) return { s, sc: 0, why };
+      sc += 2; why.push('mismo total en la hoja');
+      if ((s.ct.contracted_at || '').slice(0, 7) === ym) { sc += 1; why.push('mismo mes'); }
+    } else if (s.st.unbilled > TOL && Math.abs(s.st.unbilled - cfdi.subtotal) <= TOL) { sc += 2; why.push('monto exacto por facturar'); }
     else if (s.st.unbilled > TOL && cfdi.subtotal <= s.st.unbilled + TOL) { sc += 0.75; why.push('cabe en lo pendiente por facturar'); }
     return { s, sc, why };
   }).filter(x => x.sc > 0).sort((a, b) => b.sc - a.sc);
@@ -242,6 +249,13 @@ O.addInvoice = function (cfdi, d) {
   if (rfc && cfdi.emisor.rfc && cfdi.emisor.rfc !== rfc.toUpperCase()) return err(`El emisor (${cfdi.emisor.rfc}) no es tu RFC: ¿es una factura de un proveedor? Regístrala como gasto.`);
   const ct = d.contract_id ? S().get('contracts', d.contract_id) : null;
   if (!ct) return err('Elige a qué venta corresponde la factura.');
+  /* venta histórica (hoja): el XML reemplaza la factura estimada y corrige el neto con el real */
+  let replaced = null;
+  if (ct.historic) {
+    replaced = S().all('invoices').find(i => i.source === 'hoja' && i.contract_id === ct.id && i.status !== 'cancelada') || null;
+    const ref = replaced ? +replaced.total : S().all('invoices').some(i => i.contract_id === ct.id && i.status !== 'cancelada') ? null : +((ct.legacy || {}).total || 0);
+    if (ref !== null && Math.abs(ref - cfdi.total) > Math.max(5, cfdi.total * 0.03)) return err(`El XML (${A.fmtMoney(cfdi.total, { cents: true })}) no coincide con lo que la hoja registró para esa venta (${A.fmtMoney(ref, { cents: true })}). Elige otra venta.`);
+  }
   const credit = F.creditDays(ct, S().cfg);
   const inv = S().put('invoices', {
     id, uuid: cfdi.uuid, serie: cfdi.serie, folio: cfdi.folio, issued_at: cfdi.fecha, contract_id: ct.id, opportunity_id: ct.opportunity_id, account_id: ct.account_id,
@@ -251,6 +265,14 @@ O.addInvoice = function (cfdi, d) {
   }, 'factura subida (XML)');
   const acc = S().get('accounts', ct.account_id);
   if (acc && !acc.rfc && cfdi.receptor.rfc) S().patch('accounts', acc.id, { rfc: cfdi.receptor.rfc, legal_name: acc.legal_name || cfdi.receptor.nombre || null }, 'RFC desde factura');
+  if (ct.historic) {
+    const myPays = S().all('payments').filter(p => p.contract_id === ct.id);
+    for (const p of myPays) if (!p.invoice_id || (replaced && p.invoice_id === replaced.id)) S().patch('payments', p.id, { invoice_id: inv.id }, 'cobro ligado a la factura XML');
+    if (replaced) S().remove('invoices', replaced.id, 'reemplazada por el XML ' + cfdi.uuid);
+    const net = r2(A.sum(S().all('invoices').filter(i => i.contract_id === ct.id && i.status !== 'cancelada').map(i => +i.subtotal)));
+    S().patch('contracts', ct.id, { billing: 'factura', value_net: net, iva_source: 'xml' }, 'neto real desde el XML');
+    if (myPays.length) return { ok: true, invoice: inv, replaced: !!replaced };
+  }
   if (d.paid && d.paid_at) O.addPayment({ contract_id: ct.id, invoice_id: inv.id, amount: inv.total, date: d.paid_at, method: F.FORMAS[cfdi.forma] || 'Transferencia', source: 'PUE', account_id: d.account_id || null });
   return { ok: true, invoice: inv };
 };

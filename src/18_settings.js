@@ -111,19 +111,21 @@ A.settings = {
     if (st && st.error) prev = `<div class="banner bad">${I('alert')}<div>${e(st.error)}</div></div>`;
     else if (st) {
       const cnt = a => st.rows.filter(r => (st.dec[r.rowNumber] || {}).action === a || (!(st.dec[r.rowNumber] || {}).action && r.action === a)).length;
-      prev = `<div class="card sec"><div class="card-h"><h2>Vista previa · ${e(A.imp.PROFILES[st.profile].name)}</h2><span class="small muted">${st.rows.length} filas · importar ${cnt('importar')} · revisar ${cnt('revisar')} · excluir ${cnt('excluir')}${st.batch.rows_already ? ' · ' + st.batch.rows_already + ' ya importadas' : ''}</span></div>
+      prev = `<div class="card sec" id="impPrev"><div class="card-h"><h2>Vista previa · ${e(st.info ? st.info.name : A.imp.PROFILES[st.profile].name)}</h2><span class="small muted">${st.rows.length} filas · importar ${cnt('importar')} · revisar ${cnt('revisar')} · excluir ${cnt('excluir')}${st.batch.rows_already ? ' · ' + st.batch.rows_already + ' ya importadas' : ''}</span></div>
         <p class="small muted" style="margin-bottom:10px">Origen → valor original → transformación propuesta → destino → acción. Nada se escribe hasta confirmar. Las filas «revisar» quedan en la cola de excepciones si no cambias su acción.</p>
+        ${A.impSummary(st)}
         <div class="filters"><button class="btn sm" data-act="impBulk" data-a="importar">Marcar «revisar» como importar</button>${st.profile === 'crm_finanzas' ? `<label class="small"><input type="checkbox" data-act="impBulkValue" ${st.allValue ? 'checked' : ''}> Confirmo que «Valor Estimado» es neto atribuible a Arewá en MXN (para las filas activas)</label>` : ''}</div>
-        <div class="scroll"><table class="tbl stack"><thead><tr><th>Fila</th><th>Original</th><th>Propuesta</th><th>Observaciones</th><th>Acción</th></tr></thead><tbody>${st.rows.map(r => { const d = st.dec[r.rowNumber] || {}; const act = d.action || r.action; return `<tr><td>${r.rowNumber}</td><td class="small">${e(Object.entries(r.raw).filter(([k, v]) => v !== '').slice(0, 7).map(([k, v]) => k + ': ' + v).join(' · '))}</td><td class="small">${r.already ? 'Ya importada' : `${e(r.entity === 'opp' ? 'Oportunidad' : r.entity === 'lead' ? 'Lead' : r.entity === 'contacto' ? 'Cuenta y contacto' : 'Revisión')}${r.stage ? ' · ' + e((A.stageById(r.stage) || {}).name || r.stage) : ''}${r.status && r.entity === 'opp' ? ' · ' + e(r.status) : ''}${r.accountMatch ? `<br>Cuenta: ${e(r.accountMatch.name)} (${e(r.accountMatch.level)})` : r.company ? '<br>Cuenta nueva: ' + e(r.company) : ''}`}
+        <div class="scroll"><table class="tbl stack"><thead><tr><th>Fila</th><th>Original</th><th>Propuesta</th><th>Observaciones</th><th>Acción</th></tr></thead><tbody>${st.rows.map(r => { const d = st.dec[r.rowNumber] || {}; const act = d.action || r.action; return `<tr><td>${r.rowNumber}</td><td class="small">${e(Object.entries(r.raw).filter(([k, v]) => v !== '').slice(0, 7).map(([k, v]) => k + ': ' + v).join(' · '))}</td><td class="small">${r.already ? 'Ya importada' : `${r.entity === 'venta' ? A.impVentaTxt(st, r) : r.entity === 'presupuesto' ? `Presupuesto de estructura · ${e(A.fmtMoney(r.item.monto, { cents: true }))}` : e(r.entity === 'opp' ? 'Oportunidad' : r.entity === 'lead' ? 'Lead' : r.entity === 'contacto' ? 'Cuenta y contacto' : 'Revisión')}${r.stage ? ' · ' + e((A.stageById(r.stage) || {}).name || r.stage) : ''}${r.status && r.entity === 'opp' ? ' · ' + e(r.status) : ''}${r.accountMatch ? `<br>Cuenta: ${e(r.accountMatch.name)} (${e(r.accountMatch.level)})` : r.company ? '<br>Cuenta nueva: ' + e(r.company) : ''}`}
           ${st.profile === 'crm_finanzas' && !r.already ? `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px"><select data-imp="${r.rowNumber}" data-k="entity" aria-label="Destino"><option value="">${e(r.entity)}</option><option value="opp">oportunidad</option><option value="lead">lead</option></select><select data-imp="${r.rowNumber}" data-k="stage" aria-label="Etapa"><option value="">${e(r.stage || 'sin etapa')}</option>${A.STAGES.map(s => `<option value="${s.id}" ${d.stage === s.id ? 'selected' : ''}>${s.n} ${e(s.short)}</option>`).join('')}<option value="lost" ${d.stage === 'lost' ? 'selected' : ''}>perdida</option></select>${r.legacy_amount !== null && r.legacy_amount !== undefined ? `<label class="tiny"><input type="checkbox" data-imp="${r.rowNumber}" data-k="value_confirmed" ${d.value_confirmed ? 'checked' : ''}> valor neto confirmado</label>` : ''}${r.accountMatch ? `<select data-imp="${r.rowNumber}" data-k="account" aria-label="Cuenta"><option value="">${r.accountMatch.level === 'probable' ? 'usar existente' : 'crear nueva'}</option><option value="existente" ${d.account === 'existente' ? 'selected' : ''}>usar existente</option><option value="nueva" ${d.account === 'nueva' ? 'selected' : ''}>crear nueva</option></select>` : ''}</div>` : ''}</td>
           <td class="small">${r.issues.map(x => `<div style="color:var(--warn-ink)">• ${e(x)}</div>`).join('')}${r.notes.map(x => `<div class="muted">• ${e(x)}</div>`).join('')}</td>
           <td>${r.already ? '<span class="chip">omitida</span>' : `<select data-imp="${r.rowNumber}" data-k="action" aria-label="Acción">${U.opt([{ k: 'importar', name: 'Importar' }, { k: 'revisar', name: 'Revisar después' }, { k: 'excluir', name: 'Excluir' }], act)}</select>`}</td></tr>`; }).join('')}</tbody></table></div>
         <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn pri" data-act="impCommit">${I('check')}Confirmar importación en ${A.S.env === 'demo' ? 'DEMO' : 'REAL'}</button><button class="btn" data-act="impCancel">Cancelar</button></div></div>`;
     }
-    return `<div class="card"><div class="card-h"><h2>${I('upload')}Importar CSV en staging</h2></div>
-      <p class="small">Perfiles reconocidos: pestaña <b>CRM</b> de Finanzas Arewá (Empresa, Nombre, Producto, Email, Teléfono, Valor Estimado, Calificación, Mes, Última Actividad, Etapa, Status, Último contacto, Fecha Próximo Paso, Notas, Responsable), <b>Base de Datos Contactos</b>, y <b>leads de Meta Ads</b> (campaign, adset, ad, utm, id).</p>
+    return `${A.impBookCard(M)}<div class="card"><div class="card-h"><h2>${I('upload')}Importar archivo (Excel o CSV)</h2></div>
+      <p class="small"><b>Hoja Finanzas Arewá completa:</b> en Google Sheets usa <b>Archivo › Descargar › Microsoft Excel (.xlsx)</b> y súbela aquí. El sistema reconoce cada pestaña (INGRESOS, CRM, Contactos, PRESUPUESTO) y deja fuera las que no van al OS.</p>
+      <p class="small" style="margin-top:6px">CSV sueltos también: pestaña <b>CRM</b> de Finanzas Arewá (Empresa, Nombre, Producto, Email, Teléfono, Valor Estimado, Calificación, Mes, Última Actividad, Etapa, Status, Último contacto, Fecha Próximo Paso, Notas, Responsable), <b>Base de Datos Contactos</b>, y <b>leads de Meta Ads</b> (campaign, adset, ad, utm, id).</p>
       <p class="small muted" style="margin-top:6px">Reglas: se conserva el archivo original, la fila y su huella; reimportar el mismo archivo no duplica; filas idénticas no se fusionan sin aprobación; «Calificación» no se convierte en AOS; «Mes» no es fecha de cierre; el valor histórico no entra al forecast hasta confirmar que es neto atribuible. Para la base real, prueba primero en DEMO.</p>
-      <div class="fgrid sec"><label class="field"><span>Archivo CSV</span><input type="file" id="impFile" accept=".csv,text/csv"></label>${f('Nombre de la fuente', 'impSource', U.pref.get('impSource', 'Finanzas Arewá · CRM'), { hint: 'Identifica el origen para evitar duplicados al reimportar.' })}${f('Perfil', 'impProfile', '', { type: 'select', options: Object.entries(A.imp.PROFILES).map(([k, v]) => ({ k, name: v.name })), empty: 'Detectar automáticamente' })}</div>
+      <div class="fgrid sec"><label class="field"><span>Archivo (.xlsx o .csv)</span><input type="file" id="impFile" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>${f('Nombre de la fuente', 'impSource', U.pref.get('impSource', 'Finanzas Arewá · CRM'), { hint: 'Identifica el origen para evitar duplicados al reimportar.' })}${f('Perfil', 'impProfile', '', { type: 'select', options: Object.entries(A.imp.PROFILES).map(([k, v]) => ({ k, name: v.name })), empty: 'Detectar automáticamente' })}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn pri" data-act="impPreview">${I('eye')}Previsualizar</button><button class="btn" data-act="impSample">${I('file')}Probar con CSV de muestra ficticio</button></div></div>
     ${prev}
     <div class="card sec"><div class="card-h"><h2>${I('db')}Lotes</h2></div>${batches.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>Fecha</th><th>Fuente</th><th>Estado</th><th>Resultado</th><th></th></tr></thead><tbody>${batches.map(b => `<tr><td>${e(A.fmtDateTime(b.created_at))}</td><td>${e(b.source_name)}<br><span class="tiny muted">${e(b.file_name || '')} · huella ${e((b.file_hash || '').slice(0, 8))}</span></td><td><span class="chip ${b.status === 'revertido' ? '' : 'ok'}">${e(b.status)}</span></td><td class="small">${b.report ? `importadas ${b.report.importados} · pendientes ${b.report.pendientes} · excluidas ${b.report.excluidos} · ya existentes ${b.report.ya}<br>cuentas ${b.report.cuentas} · contactos ${b.report.contactos} · oportunidades ${b.report.oportunidades} · leads ${b.report.leads}` : ''}</td><td><div style="display:flex;gap:4px;flex-wrap:wrap">${b.report && b.report.excepciones && b.report.excepciones.length ? `<button class="btn sm" data-act="impExc" data-id="${e(b.id)}">${I('download')}Excepciones</button>` : ''}${b.status !== 'revertido' ? `<button class="btn sm danger" data-act="impRollback" data-id="${e(b.id)}">Revertir</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>` : '<p class="small muted">Sin lotes importados.</p>'}</div>`;
@@ -228,11 +230,16 @@ A.forms.targets = v => {
 /* ---------- acciones ---------- */
 A.act.resetDemo = () => U.modal({ title: 'Restablecer DEMO', sub: 'Borra lo que hiciste en DEMO y vuelve a generar el conjunto ficticio. No afecta la base real.', body: '<p class="small">¿Continuar?</p>', submit: 'Restablecer', onSubmit: () => { if (A.S.env !== 'demo') return { ok: false, errors: ['Solo disponible en DEMO.'] }; A.seedDemo(A.S); A.S.emit('change'); return { ok: true, toast: 'DEMO restablecido' }; } });
 A.act.runTests = async () => { U.toast('Corriendo pruebas…'); const keep = A.S; A.testResults = await A.runTests(); A.S = keep; A.render(); };
-A.act.impPreview = () => {
+A.act.impPreview = async () => {
   const file = document.getElementById('impFile').files[0];
   const src = document.getElementById('f-impSource').value.trim() || 'archivo';
   const prof = document.getElementById('f-impProfile').value || null;
-  if (!file) return U.toast('Elige un archivo CSV');
+  if (!file) return U.toast('Elige un archivo .xlsx o .csv');
+  if (/\.xlsx$/i.test(file.name)) {
+    try { const book = await A.xlsx.read(await file.arrayBuffer()); book.fileName = file.name; A.impBook = { book, tabs: A.imp.analyzeBook(book) }; A.impState = null; }
+    catch (x) { console.error(x); A.impState = { error: 'No se pudo leer el Excel: ' + x.message }; }
+    A.render(); return;
+  }
   U.pref.set('impSource', src);
   const rd = new FileReader();
   rd.onload = () => { const st = A.imp.stage(String(rd.result), file.name, prof, A.S, { sourceName: src }); A.impState = st.error ? { error: st.error } : Object.assign(st, { dec: {} }); A.render(); };
@@ -248,6 +255,47 @@ A.SAMPLE_CSV = 'Empresa,Nombre,Producto,Email,Teléfono,Valor Estimado,Calificac
   'Muestra Constructora,Rosa Ejemplo,Conferencia,rosa@muestra.mx,6140000006,"$40,000",Alta,Febrero,Reunión,Si Procesos Intenos,Sí Verbal,01/12/2026,05/12/2026,,Orlando\n';
 A.act.impSample = () => { const st = A.imp.stage(A.SAMPLE_CSV, 'muestra-ficticia.csv', null, A.S, { sourceName: 'CSV de muestra ficticio' }); A.impState = Object.assign(st, { dec: {} }); A.render(); };
 A.act.impCancel = () => { A.impState = null; A.render(); };
+A.act.impBookClose = () => { A.impBook = null; A.impState = null; A.render(); };
+A.act.impSheet = d => {
+  const info = A.impBook.tabs.find(t => t.i === +d.i); if (!info) return;
+  const st = A.imp.stageSheet(A.impBook.book, info, A.S);
+  A.impState = st.error ? { error: st.error } : Object.assign(st, { dec: {}, info, lineMap: {} });
+  A.after = () => { const el = document.getElementById('impPrev'); if (el) el.scrollIntoView({ block: 'start' }); };
+  A.render();
+};
+/* libro .xlsx cargado: pestañas, qué se importa y en qué orden */
+A.impBookCard = function (M) {
+  const B = A.impBook; if (!B) return '';
+  const done = new Set(M.batches.filter(b => b.status !== 'revertido').map(b => b.source_name));
+  const what = { ingresos: 'Ventas, facturas, cobros y costos', crm_finanzas: 'Oportunidades del CRM', contactos: 'Contactos (solo de empresas importadas)', presupuesto: 'Presupuesto de estructura' };
+  let n = 0;
+  return `<div class="card sec"><div class="card-h"><h2>${I('file')}${e(B.book.fileName)}</h2><button class="btn sm ghost" data-act="impBookClose">Cerrar</button></div>
+    <p class="small muted" style="margin-bottom:10px">Importa en este orden: así los contactos y oportunidades se ligan a las empresas que ya existen. Cada pestaña es un lote que puedes revertir.</p>
+    <div class="scroll"><table class="tbl stack"><thead><tr><th>#</th><th>Pestaña</th><th>Qué es</th><th class="r">Filas</th><th></th></tr></thead><tbody>${B.tabs.map(t => `<tr><td>${t.profile ? ++n : ''}</td><td><b>${e(t.name)}</b></td><td class="small">${t.profile ? e(what[t.profile] || t.profile) : `<span class="muted">No se importa: ${e(t.skip)}</span>`}</td><td class="r">${t.profile ? t.rows : ''}</td><td>${t.profile ? (done.has(t.sourceName) ? `<span class="chip ok">${I('check')}importada</span> <button class="btn sm ghost" data-act="impSheet" data-i="${t.i}">Ver de nuevo</button>` : `<button class="btn sm pri" data-act="impSheet" data-i="${t.i}">${I('eye')}Previsualizar</button>`) : ''}</td></tr>`).join('')}</tbody></table></div></div>`;
+};
+const impAct = (st, r) => (st.dec[r.rowNumber] || {}).action || r.action;
+A.impVentaTxt = function (st, r) {
+  const v = r.sale, ln = (st.dec[r.rowNumber] || {}).line || st.lineMap[v.product] || r.line;
+  return `Venta histórica · ${e(A.lineName(ln))}<br>neto ${e(A.fmtMoney(v.net, { cents: true }))} · ${v.billing === 'factura' ? 'con factura (IVA estimado)' : 'sin factura'} · cobrado ${e(A.fmtMoney(v.paid, { cents: true }))}${v.pending > 1 ? ` · <b>por cobrar ${e(A.fmtMoney(v.pending, { cents: true }))}</b>` : ''}${v.gasto || v.com ? ` · costos ${e(A.fmtMoney(v.gasto + v.com, { cents: true }))}` : ''}<br><span class="muted">${e(A.fmtDate(v.date))}</span>`;
+};
+A.impSummary = function (st) {
+  const m = (a, b) => `<div><div class="tiny muted">${a}</div><b class="num">${b}</b></div>`;
+  if (st.profile === 'presupuesto') {
+    const tot = A.sum(st.rows.filter(r => r.item && impAct(st, r) === 'importar').map(r => r.item.monto || 0));
+    return `<div class="banner demo" style="margin:0 0 10px">${I('chart')}<div>Presupuesto mensual de estructura con lo marcado «importar»: <b>${e(A.fmtMoney(tot, { cents: true }))}</b> (hoy en Ajustes: ${e(A.fmtMoney(A.S.cfg.fin.structureBudget, { cents: true }))}). Tu fijo y tu variable se quedan aparte, en Ajustes › Finanzas.</div></div>`;
+  }
+  if (st.profile !== 'ingresos') return '';
+  const rs = st.rows.filter(r => r.sale && !r.already);
+  const imp = rs.filter(r => impAct(st, r) === 'importar');
+  const sum = (arr, k) => A.sum(arr.map(r => r.sale[k] || 0));
+  const c = st.info && st.info.control || {};
+  const totAll = sum(rs, 'total'), paidAll = sum(rs, 'paid');
+  const ctrl = c.cobrado !== undefined && c.cobrado !== null ? `<p class="small" style="margin-top:8px">${Math.abs(paidAll - c.cobrado) <= 1 ? `${I('checkc')} El cobrado de todas las filas (${e(A.fmtMoney(paidAll, { cents: true }))}) <b>cuadra</b> con el «Total Cobrado» de la hoja.` : `${I('alert')} Cobrado de todas las filas ${e(A.fmtMoney(paidAll, { cents: true }))} vs «Total Cobrado» de la hoja ${e(A.fmtMoney(c.cobrado, { cents: true }))}: diferencia ${e(A.fmtMoney(paidAll - c.cobrado, { cents: true }))}.`}${c.pendiente !== undefined && c.pendiente !== null && Math.abs((totAll - paidAll) - c.pendiente) > 1 ? ` La hoja dice pendiente ${e(A.fmtMoney(c.pendiente, { cents: true }))}; con las filas da ${e(A.fmtMoney(totAll - paidAll, { cents: true }))} (revisa las filas marcadas).` : ''}</p>` : '';
+  const prods = {}; for (const r of rs) { const p = r.sale.product; prods[p] = prods[p] || { n: 0, line: r.line }; prods[p].n++; }
+  return `<div class="stats four" style="margin-bottom:10px">${m('Ventas a importar', imp.length + ' de ' + rs.length)}${m('Total (con IVA)', A.fmtMoney(sum(imp, 'total'), { short: true }))}${m('Cobrado', A.fmtMoney(sum(imp, 'paid'), { short: true }))}${m('Por cobrar', A.fmtMoney(sum(imp, 'pending'), { cents: true }))}</div>${ctrl}
+    <details class="sec"><summary class="small"><b>Línea de cada producto</b> · ${Object.keys(prods).length} productos (Brava va a «Otros ingresos»)</summary><div class="scroll"><table class="tbl"><thead><tr><th>Producto en la hoja</th><th class="r">Filas</th><th>Línea</th></tr></thead><tbody>${Object.entries(prods).sort((a, b) => b[1].n - a[1].n).map(([p, x]) => `<tr><td>${e(p)}</td><td class="r">${x.n}</td><td><select data-impline="${e(p)}" aria-label="Línea de ${e(p)}">${U.opt(A.LINES.map(l => ({ k: l.k, name: l.name })), st.lineMap[p] || x.line)}</select></td></tr>`).join('')}</tbody></table></div></details>`;
+};
+document.addEventListener('change', ev => { const t = ev.target; if (!t.matches || !t.matches('[data-impline]') || !A.impState) return; A.impState.lineMap[t.dataset.impline] = t.value; A.render(); });
 A.act.impBulk = d => { const st = A.impState; for (const r of st.rows) if (!r.already && ((st.dec[r.rowNumber] || {}).action || r.action) === 'revisar') st.dec[r.rowNumber] = Object.assign({}, st.dec[r.rowNumber], { action: d.a }); A.render(); };
 A.act.impBulkValue = (d, el) => { const st = A.impState; st.allValue = el.checked; for (const r of st.rows) if (r.legacy_amount !== null && r.legacy_amount !== undefined && r.status !== 'perdida') st.dec[r.rowNumber] = Object.assign({}, st.dec[r.rowNumber], { value_confirmed: el.checked }); A.render(); };
 document.addEventListener('change', ev => {

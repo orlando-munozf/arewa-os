@@ -398,6 +398,68 @@ t('Propuesta: folio por oportunidad, horas por etapa del método y sin tarifas i
   ok(!/1,?500|\b800\b|\b300\b/.test(JSON.stringify(d.method)), 'El documento no expone tarifas internas');
 }));
 
+
+/* ---------- importación de la hoja Finanzas Arewá ---------- */
+const HDR26 = ['ID Factura', 'Producto', 'Empresa', 'Mes de Facturación', 'Año', 'Fecha de facturación', 'Fecha de Pago', 'Forma de pago', 'Total', 'Cobrado', 'Por cobrar', 'IVA', 'GASTO OPERATIVO', 'COMISIONES', 'UTILIDAD', 'AHORRO', 'Status'];
+const ROWS26 = [
+  ['', 'Core Workshop', 'Muestra Uno', 3, 2026, '2026-03-10', '2026-03-20', 'Transferencia', 11600, 11600, 0, 1856, 500, 0, '', '', 'Pagado'],
+  ['', 'Core Workshop', 'Muestra Uno', 3, 2026, '2026-03-10', '2026-03-20', 'Transferencia', 11600, 11600, 0, 1856, 500, 0, '', '', 'Pagado'],
+  ['', 'Brava Silver', 'Muestra Dos', 4, 2026, '', '', 'Efectivo', 5000, '', 5000, 0, '', '', '', '', 'Pendiente de Pago'],
+  ['', 'CORE Mentoring', 'Muestra Uno', 4, 2026, '2026-04-02', '2026-04-05', 'Transferencia', 'e', 3000, '#VALUE!', '#VALUE!', 0, 0, '', '', 'Pagado'],
+  ['', 'Coaching', 'Muestra Tres', 5, 2026, '', '', 'Transferencia', 0, 0, 0, 0, 300, 0, '', '', 'Pagado'],
+  ['', '', '', '', '', '', '', '', '', '', 0, 0, '', '', 0, 0, ''],
+];
+const stage26 = S => A.imp.stage(null, 'prueba.xlsx', 'ingresos', S, { rows: [HDR26, ...ROWS26], headerRow: 1, sourceName: 'Finanzas Arewá · INGRESOS 2026', year: 2026 });
+t('Excel: número de serie de fecha → AAAA-MM-DD', () => { eq(A.xlsx.serialToDate(46098), '2026-03-17'); eq(A.imp.analyzeBook({ sheets: [{ name: 'OBJETIVOS', rows: [['Concepto', 'Cantidad']] }] })[0].profile, null, 'OBJETIVOS no se importa'); });
+t('Hoja · INGRESOS: neto desde el total con IVA, filas iguales como ventas aparte, «e» y $0 a revisión', () => A.withTestStore(S => {
+  const st = stage26(S);
+  eq(st.rows.length, 5, 'La fila vacía de fórmulas no cuenta');
+  const [a, b, c, d, f] = st.rows;
+  eq(a.sale.net, 10000); eq(a.sale.billing, 'factura'); eq(a.line, 'core'); eq(a.action, 'importar');
+  ok(a.hash !== b.hash, 'Dos filas idénticas tienen huellas distintas'); eq(b.action, 'importar');
+  eq(c.sale.billing, 'efectivo'); eq(c.sale.pending, 5000); eq(c.line, 'otros', 'Brava va a otros ingresos');
+  eq(d.action, 'revisar'); eq(d.sale.total, 3000, 'Total «e» → se propone el cobrado');
+  eq(f.action, 'revisar', 'Venta en $0 con costo va a revisión');
+}));
+t('Hoja · INGRESOS: crea venta, factura estimada, cobro y costos; reimportar no duplica; revertir limpia', () => A.withTestStore(S => {
+  const st = stage26(S); st.dec = {};
+  const r = A.imp.commit(st, st.dec, S);
+  eq(r.report.ventas, 3); eq(r.report.facturas, 2); eq(r.report.cobros, 2); eq(r.report.gastos, 2);
+  eq(S.all('accounts').length, 2, 'Una cuenta por empresa');
+  const fin = A.fin.model(S.model());
+  eq(fin.sales.filter(x => x.st.k === 'cobrada').length, 2);
+  ok(Math.abs(fin.ar - 5000) < 1, 'La venta sin factura sin cobrar queda por cobrar');
+  eq(fin.month('2026-03').contratado, 20000); eq(fin.month('2026-03').costosExternos, 1000);
+  const again = stage26(S); eq(again.rows.filter(x => x.already).length, 3, 'Las 3 importadas se omiten al reimportar');
+  const edited = A.imp.stage(null, 'prueba.xlsx', 'ingresos', S, { rows: [HDR26, ...ROWS26.map((r, i) => i === 2 ? r.map((c, k) => (k === 9 ? 5000 : c)) : r)], headerRow: 1, sourceName: 'Finanzas Arewá · INGRESOS 2026', year: 2026 });
+  const ch = edited.rows.find(x => x.rowNumber === 4); ok(ch.changed && ch.action === 'excluir', 'Una fila editada después de importarse no se duplica');
+  A.imp.rollback(r.batch.id, S, true);
+  eq(S.all('contracts').length + S.all('invoices').length + S.all('payments').length + S.all('expenses').length, 0, 'Revertir borra todo el lote');
+}));
+t('Hoja · el XML real reemplaza la factura estimada, liga el cobro y corrige el neto', () => A.withTestStore(S => {
+  const st = stage26(S); A.imp.commit(st, {}, S);
+  const ct = S.all('contracts').find(x => x.legacy.total === 11600);
+  const bad = A.ops.addInvoice(A.fin.parseCFDI(CFDI_I(U1, 20000, 3200, 0, 23200, 'PUE', '2026-03-10')), { contract_id: ct.id });
+  eq(bad.ok, false, 'Un XML con otro total no se liga');
+  const r = A.ops.addInvoice(A.fin.parseCFDI(CFDI_I(U1, 10100, 1616, 125, 11591, 'PUE', '2026-03-10')), { contract_id: ct.id, paid: true, paid_at: '2026-03-20' });
+  ok(r.ok, (r.errors || []).join());
+  const invs = S.all('invoices').filter(i => i.contract_id === ct.id);
+  eq(invs.length, 1); eq(invs[0].uuid, U1);
+  eq(S.get('contracts', ct.id).value_net, 10100, 'El neto pasa a ser el del XML');
+  const pays = S.all('payments').filter(p => p.contract_id === ct.id);
+  eq(pays.length, 1, 'No duplica el cobro'); eq(pays[0].invoice_id, invs[0].id);
+}));
+t('Hoja · PRESUPUESTO: estructura sin tu compensación; revertir restaura', () => A.withTestStore(S => {
+  S.put('config', { id: 'main', fin: { structureBudget: 30000, fixedPay: 20000 } });
+  const rows = [[], ['', '', 'Concepto', 'Categoria', 'Cantidad', 'Prioridad'], ['', '', 'Software', 'Operativos', 300, 'Esencial'], ['', '', 'Director general', 'Nomina', 40000, 'Esencial'], ['', '', 'Publicidad', 'Marketing', 1200, 'Esencial']];
+  const info = A.imp.analyzeBook({ sheets: [{ name: 'PRESUPUESTO', rows }] })[0];
+  eq(info.profile, 'presupuesto'); eq(info.headerRow, 2);
+  const st = A.imp.stageSheet({ sheets: [{ name: 'PRESUPUESTO', rows }], fileName: 'x.xlsx' }, info, S);
+  const r = A.imp.commit(st, {}, S);
+  eq(S.cfg.fin.structureBudget, 1500); eq(S.cfg.fin.fixedPay, 20000, 'El fijo no se toca');
+  A.imp.rollback(r.batch.id, S, true);
+  eq(S.cfg.fin.structureBudget, 30000, 'Revertir regresa el presupuesto anterior');
+}));
 A.runTests = async function () {
   const res = [];
   for (const x of T) {

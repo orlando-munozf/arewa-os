@@ -10,7 +10,7 @@ const target = process.argv[2] === 'artifact' ? 'artifact' : 'web';
 const SUPA = { url: 'https://vsijxjztkxnnyobkguya.supabase.co', key: 'sb_publishable_Yd-xsTO7xppMoyhGgpu8kw_TC20iXfK' };
 
 const src = path.join(__dirname, 'src');
-const order = ['assets_logo_dark.js', '00_util.js', '01_config.js', '02_calc.js', '03_store.js', '04_demo.js', '05_import.js', '06_charts.js', '07_ui.js', '07b_filters.js', '08_shell.js', '09_forms.js', '09b_qualify.js', '10_home.js', '11_leads_pipeline.js', '13_opp.js', '16b_proposal.js', '14_agenda_prior_accounts.js', '15_fin.js', '16_finance.js', '17_intel.js', '18_settings.js', '20_alerts.js', '21_auth.js', '19_tests.js', '99_boot.js'];
+const order = ['assets_logo_dark.js', '00_util.js', '01_config.js', '02_calc.js', '03_store.js', '04_demo.js', '05_import.js', '05b_xlsx.js', '06_charts.js', '07_ui.js', '07b_filters.js', '08_shell.js', '09_forms.js', '09b_qualify.js', '10_home.js', '11_leads_pipeline.js', '13_opp.js', '16b_proposal.js', '14_agenda_prior_accounts.js', '15_fin.js', '16_finance.js', '17_intel.js', '18_settings.js', '20_alerts.js', '21_auth.js', '19_tests.js', '99_boot.js'];
 const css = fs.readFileSync(path.join(src, 'styles.css'), 'utf8');
 const js = order.map(f => `/* ===== ${f} ===== */\n` + fs.readFileSync(path.join(src, f), 'utf8')).join('\n');
 const nm = p => fs.readFileSync(path.join(__dirname, 'node_modules', p), 'utf8');
