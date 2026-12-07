@@ -262,6 +262,29 @@ t('Semáforo: gris sin facturar → ámbar por cobrar → rojo vencida → verde
   eq(st().k, 'cobrada'); eq(st().balance, 0);
   eq(A.ops.applyComplement(A.fin.parseCFDI(CFDI_P(U2, U1, 116000, '2027-02-19'))).dup, 1, 'Subir el mismo complemento no duplica el cobro');
 }));
+t('Puntos E/F/C: sin fechas, sin facturar con alerta, vencido con días y salida de Vigentes', () => A.withTestStore(S => {
+  const ct = mkSale(S, { credit_days: 5 });
+  const dots = () => { const fin = A.fin.model(S.model()); return A.fin.saleDots(fin, fin.sales.find(x => x.ct.id === ct.id), A.today()); };
+  let d = dots();
+  eq([d.e.k, d.f.k, d.c.k, d.vigente], ['nd', 'bad', 'todo', true], 'Sin fechas, 9 días sin facturar, nada cobrado');
+  A.ops.saveBilling(ct.id, { start_date: '2027-02-01', end_date: '2027-03-31' });
+  ok(A.ops.addInvoice(A.fin.parseCFDI(CFDI_I(U1, 50000, 8000, 0, 58000, 'PPD', '2027-02-08')), { contract_id: ct.id }).ok);
+  d = dots(); eq([d.e.k, d.f.k, d.c.k], ['part', 'part', 'todo'], 'Mitad facturada y proyecto en curso');
+  A.clock.fixed = '2027-02-20T18:00:00Z'; d = dots();
+  eq(d.c.k, 'bad'); eq(d.c.days, 7, 'Vencida desde el 13 de febrero');
+  A.ops.addInvoice(A.fin.parseCFDI(CFDI_I(U2, 50000, 8000, 0, 58000, 'PUE', '2027-02-20')), { contract_id: ct.id, paid: true, paid_at: '2027-02-20' });
+  A.ops.addPayment({ contract_id: ct.id, invoice_id: 'inv-' + U1, amount: 58000, date: '2027-02-20' });
+  d = dots(); eq([d.f.k, d.c.k, d.vigente], ['ok', 'ok', true], 'Facturado y cobrado, pero sin terminar de entregar sigue vigente');
+  A.clock.fixed = '2027-04-02T18:00:00Z'; d = dots();
+  eq([d.e.k, d.vigente], ['ok', false], 'Entregado, facturado y cobrado sale de Vigentes');
+}));
+t('Puntos E/F/C: venta sin factura no pide factura', () => A.withTestStore(S => {
+  const ct = mkSale(S, { value_net: 20000 });
+  A.ops.saveBilling(ct.id, { billing: 'efectivo', start_date: '2027-02-01', end_date: '2027-02-05' });
+  A.ops.addPayment({ contract_id: ct.id, amount: 5000, date: '2027-02-09' });
+  const fin = A.fin.model(S.model()), d = A.fin.saleDots(fin, fin.sales[0], A.today());
+  eq([d.e.k, d.f.k, d.c.k, d.vigente], ['ok', 'na', 'part', true]);
+}));
 t('Factura: UUID único (no duplica) y PUE pagada registra el cobro', () => A.withTestStore(S => {
   const ct = mkSale(S);
   const c = A.fin.parseCFDI(CFDI_I(U1, 100000, 16000, 1250, 114750, 'PUE'));
@@ -417,7 +440,7 @@ t('Hoja · INGRESOS: neto desde el total con IVA, filas iguales como ventas apar
   const [a, b, c, d, f] = st.rows;
   eq(a.sale.net, 10000); eq(a.sale.billing, 'factura'); eq(a.line, 'core'); eq(a.action, 'importar');
   ok(a.hash !== b.hash, 'Dos filas idénticas tienen huellas distintas'); eq(b.action, 'importar');
-  eq(c.sale.billing, 'efectivo'); eq(c.sale.pending, 5000); eq(c.line, 'otros', 'Brava va a otros ingresos');
+  eq(c.sale.billing, 'efectivo'); eq(c.sale.pending, 5000); eq(c.line, 'otros', 'Los programas anteriores van a otros ingresos');
   eq(d.action, 'revisar'); eq(d.sale.total, 3000, 'Total «e» → se propone el cobrado');
   eq(f.action, 'revisar', 'Venta en $0 con costo va a revisión');
 }));

@@ -20,22 +20,120 @@ const invLabel = i => [i.serie, i.folio].filter(Boolean).join('-') || (i.uuid ? 
 const saleName = s => `${e(s.acc.name || 'Cuenta')} · ${e(s.opp.name || 'Venta')}`;
 const finHead = (title, anchor, acts) => `<div class="head"><div class="t"><h1>${e(title)}</h1>${anchor ? `<p class="anchor">${e(anchor)}</p>` : ''}</div><div class="acts">${acts || ''}</div></div>`;
 
-/* ---------- Resumen ---------- */
+/* ---------- Proyectos: vigentes (por mes de venta), por mes e historial ---------- */
+const DOTL = { e: 'Entregado', f: 'Facturado', c: 'Cobrado' };
+const saleTitle = s => (s.ct.historic ? s.ct.product_label : s.opp.name) || s.ct.product_label || 'Venta';
+const capM = k => { const n = A.MESES_L[+k.slice(5, 7) - 1] || ''; return n.charAt(0).toUpperCase() + n.slice(1) + ' ' + k.slice(0, 4); };
+const dotTxt = (w, x, s) => {
+  const st = s.st, ct = s.ct;
+  if (w === 'e') return { nd: 'sin fechas del proyecto; ponlas en Datos de la venta', ok: ct.historic ? 'entregado (venta de la hoja)' : 'entregado' + (x.src === 'capturado' ? '' : ' · estimado por fechas'), part: `${x.pct}%` + (x.src === 'capturado' ? ' según el cierre' : ' · estimado por fechas'), bad: `atrasado: ${x.pct}% y terminaba el ${A.fmtDate(ct.end_date)}`, todo: 'sin empezar' + (ct.start_date ? ' · inicia ' + A.fmtDate(ct.start_date) : '') }[x.k];
+  if (w === 'f') return { na: 'no aplica (venta sin factura)', ok: 'facturado completo', part: `${A.fmtPct(st.pctBilled)} · faltan ${$(st.unbilled)} sin IVA`, bad: `${st.days} días sin facturar · ${$(st.unbilled)} sin IVA`, todo: `sin facturar · ${$(st.unbilled)} sin IVA` }[x.k];
+  return { ok: 'cobrado completo', part: `${A.fmtPct(st.pctPaid)} · faltan ${$(st.balance)}`, bad: `vencido${x.days ? ` hace ${x.days} ${x.days === 1 ? 'día' : 'días'}` : ''} · ${$(st.balance)}`, todo: `por cobrar ${$(st.balance)}` }[x.k];
+};
+const dotEl = (w, x, s) => { const t = DOTL[w] + ': ' + dotTxt(w, x, s); return `<span class="dot ${x.k}" role="img" aria-label="${e(t)}" data-tip="${e(t)}"></span>`; };
+const dotW = (w, x, s) => `<span class="dw"><i aria-hidden="true">${w.toUpperCase()}</i>${dotEl(w, x, s)}</span>`;
+const prow = (x, hist) => { const s = x.s, d = x.d; return `<button type="button" class="prow${hist ? ' h' : ''}" data-act="saleOpen" data-id="${e(s.ct.id)}">${hist ? `<span class="pd">${e(A.fmtDate(s.ct.contracted_at))}</span>` : ''}<span class="pn"><b>${e(s.acc.name || 'Cuenta')}</b><span class="muted"> · ${e(saleTitle(s))}</span></span><span class="pl">${lineTag(s.line)}</span><span class="pv">${$(s.ct.value_net)}</span><span class="pdots">${dotW('e', d.e, s)}${dotW('f', d.f, s)}${dotW('c', d.c, s)}</span><span class="pb${d.c.k === 'bad' ? ' bad' : ''}">${s.st.balance > 1 ? $(s.st.balance) : '<span class="muted">—</span>'}</span></button>`; };
+const phead = hist => `<div class="prow phead${hist ? ' h' : ''}" aria-hidden="true">${hist ? '<span class="pd">Fecha</span>' : ''}<span class="pn">Cliente · proyecto</span><span class="pl">Línea</span><span class="pv">Neto</span><span class="pdots"><span class="dw" title="Entregado">E</span><span class="dw" title="Facturado">F</span><span class="dw" title="Cobrado">C</span></span><span class="pb">Por cobrar</span></div>`;
+const pgroup = (k, xs) => `<div class="pgh"><b>${e(k ? capM(k) : 'Sin fecha')}</b><span>${xs.length} ${xs.length === 1 ? 'proyecto' : 'proyectos'} · ${$(A.sum(xs.map(x => +x.s.ct.value_net || 0)))}</span></div>`;
+const kt = (k, v, s, cls) => `<div class="kt"><span class="k">${e(k)}</span><span class="v">${v}</span>${s ? `<span class="s${cls ? ' ' + cls : ''}">${s}</span>` : ''}</div>`;
+const plegend = `<div class="plegend"><span>E entregado · F facturado · C cobrado</span><span><i class="dot ok"></i>completo</span><span><i class="dot part"></i>parcial</span><span><i class="dot todo"></i>pendiente</span><span><i class="dot bad"></i>vencido o atrasado</span><span><i class="dot na"></i>no aplica</span></div>`;
+/* avisos que no se ven en los puntos: un renglón de chips, no banners */
+A.finPend = function (fin, M) {
+  const out = [], m = fin.month(M.today.slice(0, 7));
+  if (fin.closePending) out.push(['warn', 'calcheck', `Falta el cierre de ${A.monthLabel(fin.closePendingKey)}`, 'cierre']);
+  if (m.budgetUse !== null && m.budgetUse > 1) out.push(['warn', 'layers', `Estructura al ${A.fmtPct(m.budgetUse)} del presupuesto`, 'gastos']);
+  if (!fin.accts.length) out.push(['info', 'db', 'Registra tu cuenta de dinero', 'liquidez']);
+  return out.length ? `<div class="pend">${out.map(a => `<a class="chip ${a[0]}" href="#${a[3]}">${I(a[1])}${e(a[2])}</a>`).join('')}</div>` : '';
+};
 A.V.finanzas = function (M) {
+  const fin = F.model(M), t = M.today;
+  const tab = ['vig', 'mes', 'hist'].includes(U.pref.get('finTab')) ? U.pref.get('finTab') : 'vig';
+  const invBy = A.groupBy(fin.invs, i => i.contract_id);
+  const q = A.normName(A.fv('finQ', ''));
+  const hay = s => !q || A.normName([s.acc.name, s.acc.legal_name, s.opp.name, s.ct.product_label, ...(invBy[s.ct.id] || []).flatMap(i => [i.serie, i.folio, (i.serie || '') + '-' + (i.folio || ''), i.uuid])].filter(Boolean).join(' ')).includes(q);
+  const all = fin.sales.map(s => ({ s, d: F.saleDots(fin, s, t) }));
+  const vig = all.filter(x => x.d.vigente);
+  const seg = `<div class="seg" role="group" aria-label="Vista">${[['vig', 'Vigentes', vig.length], ['mes', 'Por mes', null], ['hist', 'Historial', all.length]].map(([k, n, c]) => `<button aria-pressed="${tab === k}" data-act="finTab" data-k="${k}">${n}${c !== null ? `<span class="n">${c}</span>` : ''}</button>`).join('')}</div>`;
+  let tiles = '', body = '', items = [], tail = '';
+  if (tab === 'vig') {
+    const list = vig.filter(x => hay(x.s));
+    const vo = vig.filter(x => x.d.c.k === 'bad'), pf = vig.filter(x => ['todo', 'part', 'bad'].includes(x.d.f.k)), pe = vig.filter(x => x.d.e.k !== 'ok');
+    const pendDev = A.sum(pe.map(x => (+x.s.ct.value_net || 0) * (1 - (x.d.e.pct || 0) / 100)));
+    tiles = `<div class="ktiles">${kt('Por cobrar', $(A.sum(vig.map(x => x.s.st.balance))), vo.length ? `${vo.length} ${vo.length === 1 ? 'vencido' : 'vencidos'} · ${$(A.sum(vo.map(x => x.s.st.balance)))}` : 'nada vencido', vo.length ? 'bad' : '')}${kt('Por facturar', $(fin.toBill), pf.length ? `${pf.length} ${pf.length === 1 ? 'venta' : 'ventas'} sin factura completa` : 'todo facturado')}${kt('Por entregar', String(pe.length), pe.length ? `${$(pendDev)} de trabajo pendiente` : 'todo entregado')}</div>`;
+    const g = A.groupBy(list, x => (x.s.ct.contracted_at || '').slice(0, 7));
+    body = list.length ? phead(false) + Object.keys(g).sort().reverse().map(k => pgroup(k, g[k]) + g[k].map(x => prow(x, false)).join('')).join('')
+      : `<div class="empty">${I('checkc')}<b>${q ? 'Sin coincidencias en vigentes' : 'Todo al corriente'}</b><span class="small">${q ? 'Busca en Historial para ver también lo cerrado.' : 'Entregado, facturado y cobrado. Las ventas nuevas aparecen aquí al ganarlas.'}</span></div>`;
+  } else if (tab === 'mes') {
+    const key = A.finMonth(), m = fin.month(key);
+    const list = all.filter(x => (x.s.ct.contracted_at || '').slice(0, 7) === key && hay(x.s));
+    tail = mpick();
+    tiles = `<div class="ktiles k4">${kt('Vendido', $(m.contratado), `Arewá ${$s(m.contratadoL.arewa)} · CORE ${$s(m.contratadoL.core)}${m.contratadoL.otros ? ` · Otros ${$s(m.contratadoL.otros)}` : ''}`)}${kt('Facturado', $(m.facturado), 'sin IVA, emitido en el mes')}${kt('Cobrado', $(m.cobrado), 'dinero que entró en el mes')}${kt('Gastos', $(m.costosExternos + m.estructura), `estructura ${$s(m.estructura)} · proyectos ${$s(m.costosExternos)}`)}</div>`;
+    body = list.length ? phead(false) + list.map(x => prow(x, false)).join('') + `<div class="prow pfoot"><span class="pn">${list.length} ${list.length === 1 ? 'venta' : 'ventas'} en ${e(capM(key))}</span><span class="pl"></span><span class="pv">${$(A.sum(list.map(x => +x.s.ct.value_net || 0)))}</span><span class="pdots"></span><span class="pb">${$(A.sum(list.map(x => x.s.st.balance)))}</span></div>`
+      : `<div class="empty">${I('file')}<b>Sin ventas en ${e(capM(key))}</b><span class="small">Cambia de mes con las flechas.</span></div>`;
+  } else {
+    const years = [...new Set(all.map(x => (x.s.ct.contracted_at || '').slice(0, 4)).filter(Boolean))].sort().reverse();
+    items = [{ k: 'finLine', label: 'Línea', options: A.LINES }, { k: 'finSt', label: 'Estado', options: [{ k: 'vig', name: 'Vigentes' }, { k: 'cer', name: 'Cerradas' }, { k: 'ven', name: 'Cobro vencido' }] }, { k: 'finYear', label: 'Año', options: years }];
+    const ln = A.fa('finLine'), sf = A.fa('finSt'), yr = A.fa('finYear');
+    const list = all.filter(x => hay(x.s) && (!ln.length || ln.includes(x.s.line)) && (!yr.length || yr.includes((x.s.ct.contracted_at || '').slice(0, 4))) && (!sf.length || (sf.includes('vig') && x.d.vigente) || (sf.includes('cer') && !x.d.vigente) || (sf.includes('ven') && x.d.c.k === 'bad')));
+    const shown = list.slice(0, 400);
+    tiles = `<p class="small muted plsum">${list.length} ${list.length === 1 ? 'venta' : 'ventas'} · ${$(A.sum(list.map(x => +x.s.ct.value_net || 0)))} neto · ${$(A.sum(list.map(x => x.s.st.balance)))} por cobrar</p>`;
+    body = list.length ? phead(true) + shown.map(x => prow(x, true)).join('') + (list.length > shown.length ? `<p class="small muted" style="padding:10px 6px">Mostrando ${shown.length} de ${list.length}. Usa el buscador o los filtros.</p>` : '')
+      : `<div class="empty">${I('search')}<b>Sin ventas con estos filtros</b></div>`;
+  }
+  if (A._drFocus) { A._drFocus = false; A.after = () => { const b = document.getElementById('dr-x'); if (b) b.focus(); }; }
+  else if (A._drRet) { const id = A._drRet; A._drRet = null; A.after = () => { const b = [...document.querySelectorAll('.prow[data-id]')].find(x => x.dataset.id === id); if (b) b.focus(); }; }
+  return finHead('Proyectos', '', `<button class="btn sm" data-act="uploadInvoice">${I('upload')}Factura</button><button class="btn sm" data-act="newPayment">${I('plus')}Cobro</button>`)
+  + A.finPend(fin, M)
+  + U.fbar({ id: 'fin', search: { k: 'finQ', ph: 'Buscar cliente, proyecto o folio' }, lead: seg, items, tail })
+  + tiles + `<div class="card plist">${body}</div>` + (body.includes('prow') ? plegend : '')
+  + (A.saleOpen ? A.saleDrawer(M, fin, A.saleOpen) : '');
+};
+A.act.finTab = d => { U.pref.set('finTab', d.k); A.saleOpen = null; A.render(); };
+A.act.saleOpen = d => { A.saleOpen = d.id; A._drFocus = true; A.render(); };
+A.act.saleClose = () => { A._drRet = A.saleOpen; A.saleOpen = null; A.render(); };
+if (typeof document !== 'undefined') document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && A.saleOpen && !document.getElementById('ov')) A.act.saleClose(); });
+if (typeof window !== 'undefined') window.addEventListener('hashchange', () => { A.saleOpen = null; });
+
+/* panel lateral de una venta: estado, acciones, facturas, cobros y costos */
+A.saleDrawer = function (M, fin, id) {
+  const s = fin.sales.find(x => x.ct.id === id); if (!s) return '';
+  const ct = s.ct, st = s.st, d = F.saleDots(fin, s, M.today);
+  const invs = fin.invs.filter(i => i.contract_id === ct.id).sort((a, b) => (b.issued_at || '').localeCompare(a.issued_at || ''));
+  const pays = fin.pays.filter(p => p.contract_id === ct.id).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const exps = fin.exps.filter(x => x.contract_id === ct.id || (ct.opportunity_id && x.opportunity_id === ct.opportunity_id));
+  const hoja = invs.some(i => i.source === 'hoja' && i.status !== 'cancelada');
+  const stat = w => `<div class="dstat">${dotEl(w, d[w], s)}<div><b>${DOTL[w]}</b><span class="small muted">${e(dotTxt(w, d[w], s))}</span></div></div>`;
+  const acts = [
+    st.billing !== 'efectivo' && (st.unbilled > 1 || hoja) ? `<button class="btn sm pri" data-act="uploadInvoice" data-ct="${e(ct.id)}">${I('upload')}${hoja ? 'Subir XML' : 'Subir factura'}</button>` : '',
+    st.balance > 1 ? `<button class="btn sm" data-act="newPayment" data-ct="${e(ct.id)}">${I('plus')}Registrar cobro</button>` : '',
+    `<button class="btn sm" data-act="billing" data-id="${e(ct.id)}">${I('edit')}Datos de la venta</button>`,
+    ct.opportunity_id ? `<a class="btn sm ghost" href="#opp-${e(ct.opportunity_id)}">${I('kanban')}Oportunidad</a>` : '',
+    d.e.k !== 'ok' && !ct.historic ? `<a class="btn sm ghost" href="#cierre">${I('calcheck')}Avance en el cierre</a>` : '',
+  ].join('');
+  const invRow = i => { const is = fin.invState(i); const cls = { pagada: 'ok', vencida: 'bad', pendiente: 'warn', cancelada: '' }[is.k]; return `<div class="li"><div class="bd"><b>${e(invLabel(i))}</b><span class="small muted">${e(A.fmtDate(i.issued_at))} · ${$(i.total)}${is.balance > 0 && is.k !== 'cancelada' ? ` · saldo ${$(is.balance)}` : ''}</span>${i.pdf_path || i.xml_path ? `<span>${i.pdf_path ? `<button class="btn sm ghost" data-act="invFile" data-path="${e(i.pdf_path)}">${I('file')}PDF</button>` : ''}${i.xml_path ? `<button class="btn sm ghost" data-act="invFile" data-path="${e(i.xml_path)}">XML</button>` : ''}</span>` : ''}</div><div class="ac"><span class="chip ${cls}">${e(i.source === 'hoja' ? 'estimada' : is.k)}</span></div></div>`; };
+  const payRow = p => `<div class="li"><div class="bd"><b class="num">${$(p.amount)}</b><span class="small muted">${e(A.fmtDate(p.date))} · ${e(p.method || '')}${p.source && p.source !== 'manual' ? ' · ' + e(p.source === 'complemento' ? 'complemento de pago' : p.source) : ''}</span></div></div>`;
+  const expRow = x => `<div class="li"><div class="bd"><b class="num">${$(F.expCost(x))}</b><span class="small muted">${e(x.concept || x.category || 'Costo')} · ${e(A.fmtDate(x.date))}</span></div></div>`;
+  return `<div class="dov" data-act="saleClose"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dr-t">
+    <div class="dr-h"><div><p class="small muted">${lineTag(s.line)} Vendida ${e(A.fmtDate(ct.contracted_at))}</p><h2 id="dr-t">${e(s.acc.name || 'Cuenta')}</h2><p class="small">${e(saleTitle(s))}</p></div><button type="button" class="btn ghost icon" id="dr-x" data-act="saleClose" aria-label="Cerrar">${I('x')}</button></div>
+    <div class="dr-b">
+      <dl class="kv"><dt>Neto</dt><dd class="num">${$(ct.value_net)}</dd><dt>Facturación</dt><dd>${st.billing === 'efectivo' ? 'Sin factura (cobro directo)' : `Con factura · crédito ${st.credit} días`}</dd><dt>Por cobrar</dt><dd class="num"><b class="${d.c.k === 'bad' ? 'neg' : ''}">${$(st.balance)}</b></dd></dl>
+      <div class="dstats">${stat('e')}${stat('f')}${stat('c')}</div>
+      <div class="dr-acts">${acts}</div>
+      ${st.billing !== 'efectivo' || invs.length ? `<div><h3>Facturas</h3>${invs.length ? `<div class="list">${invs.map(invRow).join('')}</div>` : '<p class="small muted">Sin facturas todavía.</p>'}</div>` : ''}
+      <div><h3>Cobros</h3>${pays.length ? `<div class="list">${pays.map(payRow).join('')}</div>` : '<p class="small muted">Sin cobros todavía.</p>'}</div>
+      ${exps.length ? `<div><h3>Costos del proyecto</h3><div class="list">${exps.map(expRow).join('')}</div></div>` : ''}
+      ${ct.historic ? `<p class="tiny muted">Venta importada de la hoja Finanzas Arewá${ct.legacy && ct.legacy.mes ? ` (${e(/^\d+$/.test(String(ct.legacy.mes)) ? A.MESES_L[+ct.legacy.mes - 1] || ct.legacy.mes : ct.legacy.mes)}${ct.legacy.anio ? ' ' + e(ct.legacy.anio) : ''})` : ''}.${hoja ? ' Su factura es estimada: sube el XML para reemplazarla.' : ''}</p>` : ''}
+    </div></aside>`;
+};
+
+/* ---------- Números del mes (antes «Resumen») ---------- */
+A.V.numeros = function (M) {
   const fin = F.model(M), key = A.finMonth(), m = fin.month(key), c = M.cfg.fin;
-  const alerts = [];
-  const unb = fin.sales.filter(s => s.st.unbilledAlert);
-  const od = fin.sales.filter(s => s.st.k === 'vencida');
-  if (od.length) alerts.push(['bad', 'alert', `${od.length} venta(s) con cobro vencido: ${$(A.sum(od.map(s => s.st.balance)))} pendientes.`, 'cobranza']);
-  if (unb.length) alerts.push(['warn', 'file', `${unb.length} venta(s) ganada(s) sin facturar hace más de ${c.unbilledAlertDays} días.`, 'cobranza']);
-  if (fin.closePending) alerts.push(['warn', 'calcheck', `Falta el cierre de ${A.monthLabel(fin.closePendingKey)}: sin él, lo devengado y tu variable son estimados.`, 'cierre']);
-  if (m.budgetUse !== null && m.budgetUse > 1) alerts.push(['warn', 'layers', `Gasto de estructura en ${A.fmtPct(m.budgetUse)} del presupuesto.`, 'gastos']);
-  if (!fin.accts.length) alerts.push(['info', 'db', 'Registra tus cuentas de dinero para ver tu liquidez real.', 'liquidez']);
   const months = (fin.cash !== null && fin.monthly) ? fin.cash / fin.monthly : null;
   const ladder = [['Devengado', m.devengado, 'base'], ['Costos externos', -m.costosExternos], ['Tu variable (mano de obra directa)', -m.variable], ['Estructura', -m.estructura], ['Tu fijo', -m.fijo]];
   const base = Math.max(m.devengado, m.costosExternos + m.variable + m.estructura + m.fijo, 1);
-  return finHead('Finanzas', 'Vendido no es cobrado: aquí ves cada realidad por separado.', mpick())
-  + alerts.map(a => `<div class="banner ${a[0] === 'info' ? 'demo' : a[0]}">${I(a[1])}<div>${e(a[2])} <a href="#${a[3]}">Ver</a></div></div>`).join('')
+  return finHead('Números del mes', 'Vendido no es cobrado: aquí ves cada realidad por separado.', mpick())
+  + A.finPend(fin, M)
   + `<div class="card"><div class="card-h"><h2>${I('layers')}El mes en cuatro números</h2><span class="small muted">${m.estimated ? 'devengado estimado (sin cierre)' : m.closed ? 'mes cerrado' : ''}</span></div>
     <div class="stats four">${kpi('Lo que vendiste', $(m.contratado), `Arewá ${$s(m.contratadoL.arewa)} · CORE ${$s(m.contratadoL.core)}${m.contratadoL.otros ? ` · Otros ${$s(m.contratadoL.otros)}` : ''}`, 'contratado')}${kpi('Lo que facturaste', $(m.facturado), 'sin IVA · ' + $(m.facturadoTotal) + ' con impuestos')}${kpi('Lo que cobraste', $(m.cobrado), 'dinero que entró')}${kpi('Lo que ganaste entregando', $(m.devengado), `Arewá ${$s(m.devengadoL.arewa)} · CORE ${$s(m.devengadoL.core)}`, 'devengado')}</div></div>
   <div class="grid g2 sec">
@@ -50,7 +148,7 @@ A.V.finanzas = function (M) {
       <div class="ladder">${ladder.map(([n, v, k]) => `<div class="lr ${k || (v < 0 ? 'neg' : '')}"><span>${e(n)}</span><span class="tr"><i style="width:${Math.abs(v) / base * 100}%"></i></span><b class="num">${v < 0 ? '−' + $(-v) : $(v)}</b></div>`).join('')}
       <div class="lr tot"><span>Utilidad operativa ajustada</span><span></span><b class="num">${$(m.utilidad)}</b></div></div>
       <p class="tiny muted" style="margin-top:8px">Margen operativo ${m.margen === null ? 'N/D' : A.fmtPct(m.margen)}. Tu trabajo en proyectos se valora a tarifario (variable) y tu fijo se descuenta como costo: así la utilidad es de Arewá, no tu sueldo.</p></div>
-    <div class="card"><div class="card-h"><h2>${I('file')}Cobranza</h2><a class="btn sm ghost" href="#cobranza">Ver ventas</a></div>
+    <div class="card"><div class="card-h"><h2>${I('file')}Cobranza</h2><a class="btn sm ghost" href="#finanzas">Ver proyectos</a></div>
       ${['vencida', 'por_cobrar', 'por_cobrar_ef', 'sin_facturar', 'cobrada'].map(k => { const xs = fin.sales.filter(s => s.st.k === k); return `<div class="li"><div class="bd">${stChip(F.STATES[k])}</div><div class="ac"><span class="small muted">${xs.length}</span><b class="num">${$(A.sum(xs.map(s => k === 'cobrada' ? s.st.paid : k === 'sin_facturar' ? s.st.unbilled : s.st.balance)))}</b></div></div>`; }).join('')}</div>
   </div>`;
 };
@@ -78,28 +176,19 @@ A.V.liquidez = function (M) {
 
 /* ---------- Facturación y cobranza ---------- */
 A.V.cobranza = function (M) {
-  const fin = F.model(M), tab = U.pref.get('cobTab', 'ventas'), t = M.today;
-  const est = A.fa('cobSt'), ln = A.fa('cobLine'), bl = A.fa('cobBill'), rg = A.periodRange('cobPer', t), q = A.normName(A.fv('cobQ', ''));
-  const list = fin.sales.filter(s => (!est.length || est.includes(s.st.k)) && (!ln.length || ln.includes(s.line)) && (!bl.length || bl.includes(s.st.billing)) && (!rg || A.inRange(s.ct.contracted_at, rg[0], rg[1])) && (!q || A.normName((s.acc.name || '') + ' ' + (s.opp.name || '')).includes(q)));
-  const odAmt = A.sum(fin.sales.filter(s => s.st.k === 'vencida').map(s => s.st.balance));
-  const mk = t.slice(0, 7), cobM = A.sum(fin.pays.filter(p => (p.date || '').slice(0, 7) === mk).map(p => +p.amount));
-  const bar = s => s.st.billing === 'efectivo' ? `<div class="pbar"><span>Cobrado ${A.fmtPct(s.st.pctPaid)}</span>${meter(s.st.pctPaid, 'ok')}</div>` : `<div class="pbar"><span>Facturado ${A.fmtPct(s.st.pctBilled)}</span>${meter(s.st.pctBilled)}<span>Cobrado ${A.fmtPct(s.st.pctPaid)}</span>${meter(s.st.pctPaid, 'ok')}</div>`;
-  const fbar = U.fbar({ id: 'cob', search: { k: 'cobQ', ph: 'Buscar cliente o venta' },
-    lead: `<div class="seg" role="group"><button aria-pressed="${tab === 'ventas'}" data-act="cobTab" data-k="ventas">Ventas<span class="n">${fin.sales.length}</span></button><button aria-pressed="${tab === 'facturas'}" data-act="cobTab" data-k="facturas">Facturas<span class="n">${fin.invs.length}</span></button><button aria-pressed="${tab === 'cobros'}" data-act="cobTab" data-k="cobros">Cobros<span class="n">${fin.pays.length}</span></button></div>`,
-    items: tab === 'ventas' ? [{ k: 'cobSt', label: 'Estado', options: Object.entries(F.STATES).map(([k, v]) => ({ k, name: v.name })) }, { k: 'cobLine', label: 'Línea', options: A.LINES }, { k: 'cobBill', label: 'Facturación', options: [{ k: 'factura', name: 'Con factura' }, { k: 'efectivo', name: 'Sin factura' }] }, { k: 'cobPer', label: 'Venta', period: true }] : [] });
+  const fin = F.model(M), t = M.today, tab = U.pref.get('cobTab') === 'cobros' ? 'cobros' : 'facturas';
+  const q = A.normName(A.fv('cobQ', ''));
+  const fbar = U.fbar({ id: 'cob', search: { k: 'cobQ', ph: tab === 'facturas' ? 'Buscar cliente, folio o UUID' : 'Buscar cliente' },
+    lead: `<div class="seg" role="group"><button aria-pressed="${tab === 'facturas'}" data-act="cobTab" data-k="facturas">Facturas<span class="n">${fin.invs.length}</span></button><button aria-pressed="${tab === 'cobros'}" data-act="cobTab" data-k="cobros">Cobros<span class="n">${fin.pays.length}</span></button></div>` });
   let body;
   if (tab === 'facturas') {
     const invs = fin.invs.slice().sort((a, b) => (b.issued_at || '').localeCompare(a.issued_at || '')).filter(i => !q || A.normName((i.receptor || '') + ' ' + (i.folio || '') + ' ' + (i.uuid || '')).includes(q));
-    body = invs.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>Folio</th><th>Cliente</th><th>Emitida</th><th class="r">Subtotal</th><th class="r">IVA</th><th class="r">Retenciones</th><th class="r">Total</th><th>Método</th><th>Vence</th><th>Estado</th><th class="r">Saldo</th><th></th></tr></thead><tbody>${invs.map(i => { const st = fin.invState(i); const cls = { pagada: 'ok', vencida: 'bad', pendiente: 'warn', cancelada: '' }[st.k]; return `<tr><td><b>${e([i.serie, i.folio].filter(Boolean).join('-') || (i.source === 'hoja' ? 'Estimada' : '—'))}</b><br><span class="tiny muted" title="${e(i.uuid || '')}">${i.uuid ? e(i.uuid.slice(0, 8)) + '…' : i.source === 'hoja' ? 'de la hoja · sube el XML' : ''}</span>${i.pdf_path || i.xml_path ? `<br>${i.pdf_path ? `<button class="btn sm ghost" data-act="invFile" data-path="${e(i.pdf_path)}">${I('file')}PDF</button>` : ''}${i.xml_path ? `<button class="btn sm ghost" data-act="invFile" data-path="${e(i.xml_path)}">XML</button>` : ''}` : i.pdf_name ? `<br><span class="tiny muted">${I('file')}${e(i.pdf_name)}</span>` : ''}</td><td>${e(i.receptor || '')}<br><span class="tiny muted">${e(i.rfc_receptor || '')}</span></td><td class="nowrap">${e(A.fmtDate(i.issued_at))}</td><td class="r">${$(i.subtotal)}</td><td class="r">${$(i.iva)}</td><td class="r">${i.retenciones ? '−' + $(i.retenciones) : '—'}</td><td class="r"><b>${$(i.total)}</b></td><td>${e(i.metodo || '—')}</td><td class="nowrap">${e(A.fmtDate(st.due))}</td><td><span class="chip ${cls}">${e(st.k)}</span></td><td class="r">${$(st.balance)}</td><td><div class="ra">${st.k !== 'cancelada' && st.balance > 0 ? `<button class="btn sm" data-act="newPayment" data-ct="${e(i.contract_id)}" data-inv="${e(i.id)}">Cobro</button>` : ''}${st.k !== 'cancelada' ? `<button class="btn sm ghost" data-act="cancelInvoice" data-id="${e(i.id)}">Cancelada</button>` : ''}</div></td></tr>`; }).join('')}</tbody></table></div>` : `<div class="empty">${I('file')}<b>Sin facturas</b><span class="small">Sube el XML y el PDF: la app lee los datos sola.</span></div>`;
-  } else if (tab === 'cobros') {
-    const ps = fin.pays.slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-    body = ps.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>Fecha</th><th>Venta</th><th>Factura</th><th class="r">Monto</th><th>Forma</th><th>Origen</th><th></th></tr></thead><tbody>${ps.map(p => { const s = fin.sales.find(x => x.ct.id === p.contract_id); const inv = fin.invs.find(i => i.id === p.invoice_id); return `<tr><td class="nowrap">${e(A.fmtDate(p.date))}</td><td>${s ? saleName(s) : '—'}</td><td>${inv ? e(invLabel(inv)) : '<span class="muted">sin factura</span>'}</td><td class="r"><b>${$(p.amount)}</b></td><td>${e(p.method || '')}</td><td><span class="tag">${e(p.source === 'complemento' ? 'complemento de pago' : p.source || 'manual')}</span></td><td><button class="btn sm ghost icon" data-act="delPayment" data-id="${e(p.id)}" aria-label="Eliminar cobro">${I('trash')}</button></td></tr>`; }).join('')}</tbody></table></div>` : `<div class="empty">${I('plus')}<b>Sin cobros registrados</b></div>`;
+    body = invs.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>Folio</th><th>Cliente</th><th>Emitida</th><th class="r">Subtotal</th><th class="r">Total</th><th>Vence</th><th>Estado</th><th class="r">Saldo</th><th></th></tr></thead><tbody>${invs.map(i => { const st = fin.invState(i); const cls = { pagada: 'ok', vencida: 'bad', pendiente: 'warn', cancelada: '' }[st.k]; return `<tr><td class="nowrap"><b>${e(i.source === 'hoja' ? 'Estimada' : invLabel(i))}</b>${i.source === 'hoja' ? ' <span class="tag" data-tip="Factura estimada de la hoja: sube el XML para reemplazarla">hoja</span>' : ''}${i.metodo ? ` <span class="tiny muted">${e(i.metodo)}</span>` : ''}</td><td class="ell" title="${e(i.receptor || '')}">${e(i.receptor || '')}</td><td class="nowrap">${e(A.fmtDate(i.issued_at))}</td><td class="r">${$(i.subtotal)}${i.retenciones ? `<br><span class="tiny muted">ret. −${$(i.retenciones)}</span>` : ''}</td><td class="r"><b>${$(i.total)}</b></td><td class="nowrap">${e(A.fmtDate(st.due))}</td><td><span class="chip ${cls}">${e(st.k)}</span></td><td class="r">${st.balance > 0 && st.k !== 'cancelada' ? $(st.balance) : '<span class="muted">—</span>'}</td><td><div class="ra">${i.pdf_path ? `<button class="btn sm ghost icon" data-act="invFile" data-path="${e(i.pdf_path)}" aria-label="Abrir PDF">${I('file')}</button>` : ''}${i.xml_path ? `<button class="btn sm ghost" data-act="invFile" data-path="${e(i.xml_path)}">XML</button>` : ''}${st.k !== 'cancelada' && st.balance > 0 ? `<button class="btn sm" data-act="newPayment" data-ct="${e(i.contract_id)}" data-inv="${e(i.id)}">Cobro</button>` : ''}${st.k !== 'cancelada' ? `<button class="btn sm ghost icon" data-act="cancelInvoice" data-id="${e(i.id)}" aria-label="Marcar como cancelada" data-tip="Marcar como cancelada">${I('xc')}</button>` : ''}</div></td></tr>`; }).join('')}</tbody></table></div>` : `<div class="empty">${I('file')}<b>Sin facturas</b><span class="small">Sube el XML y el PDF: la app lee los datos sola.</span></div>`;
   } else {
-    body = list.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>Venta</th><th>Línea</th><th class="r">Neto</th><th>Estado</th><th>Avance de cobro</th><th class="r">Saldo</th><th></th></tr></thead><tbody>${list.map(s => `<tr><td><b>${e(s.acc.name || '')}</b><br>${s.ct.opportunity_id ? `<a class="small" href="#opp-${e(s.ct.opportunity_id)}">${e(s.opp.name || '')}</a>` : `<span class="small muted">${e(s.opp.name || '')}</span>`}<br><span class="tiny muted">Ganada ${e(A.fmtDate(s.ct.contracted_at))} · ${s.st.billing === 'efectivo' ? 'sin factura' : 'crédito ' + s.st.credit + ' d'}</span></td><td>${lineTag(s.line)}</td><td class="r">${$(s.ct.value_net)}</td><td>${stChip(s.st)}${s.st.unbilledAlert ? `<br><span class="tiny" style="color:var(--warn-ink)">${s.st.days} días sin facturar</span>` : ''}</td><td>${bar(s)}</td><td class="r"><b>${$(s.st.balance)}</b>${s.st.unbilled ? `<br><span class="tiny muted">por facturar ${$(s.st.unbilled)}</span>` : ''}</td><td><div class="ra">${s.st.billing !== 'efectivo' && s.st.unbilled > 0 ? `<button class="btn sm pri" data-act="uploadInvoice" data-ct="${e(s.ct.id)}">${I('upload')}Factura</button>` : ''}${s.st.k !== 'cobrada' ? `<button class="btn sm" data-act="newPayment" data-ct="${e(s.ct.id)}">Cobro</button>` : ''}<button class="btn sm ghost icon" data-act="billing" data-id="${e(s.ct.id)}" aria-label="Datos de facturación">${I('edit')}</button></div></td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${I('file')}<b>Sin ventas con estos filtros</b><span class="small">Las ventas llegan aquí al cerrar una oportunidad como ganada.</span></div>`;
+    const ps = fin.pays.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '')).filter(p => { if (!q) return true; const s = fin.sales.find(x => x.ct.id === p.contract_id); return !!s && A.normName((s.acc.name || '') + ' ' + saleTitle(s)).includes(q); });
+    body = ps.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>Fecha</th><th>Venta</th><th>Factura</th><th class="r">Monto</th><th>Forma</th><th>Origen</th><th></th></tr></thead><tbody>${ps.map(p => { const s = fin.sales.find(x => x.ct.id === p.contract_id); const inv = fin.invs.find(i => i.id === p.invoice_id); return `<tr><td class="nowrap">${e(A.fmtDate(p.date))}</td><td>${s ? saleName(s) : '—'}</td><td>${inv ? e(invLabel(inv)) : '<span class="muted">sin factura</span>'}</td><td class="r"><b>${$(p.amount)}</b></td><td>${e(p.method || '')}</td><td><span class="tag">${e(p.source === 'complemento' ? 'complemento de pago' : p.source || 'manual')}</span></td><td><button class="btn sm ghost icon" data-act="delPayment" data-id="${e(p.id)}" aria-label="Eliminar cobro">${I('trash')}</button></td></tr>`; }).join('')}</tbody></table></div>` : `<div class="empty">${I('plus')}<b>Sin cobros registrados</b></div>`;
   }
-  return finHead('Facturación y cobranza', 'Facturado no es cobrado: el verde es solo para dinero en tu cuenta.', `<button class="btn acc" data-act="uploadInvoice">${I('upload')}Subir factura o complemento</button><button class="btn" data-act="newPayment">${I('plus')}Cobro</button>`)
-  + `<div class="card" style="margin-bottom:14px"><div class="stats">${kpi('Cuentas por cobrar', $(fin.ar), 'facturado y no cobrado')}${kpi('Vencido', $(odAmt), `${fin.sales.filter(s => s.st.k === 'vencida').length} venta(s)`)}${kpi('Por facturar', $(fin.toBill), 'ganado sin factura')}${kpi('Cobrado este mes', $(cobM), A.monthLabel(mk))}</div>
-    <div class="legend sem">${['sin_facturar', 'por_cobrar', 'vencida', 'cobrada'].map(k => stChip(F.STATES[k])).join('')}</div></div>`
+  return finHead('Facturas y cobros', '', `<button class="btn acc" data-act="uploadInvoice">${I('upload')}Subir factura o complemento</button><button class="btn" data-act="newPayment">${I('plus')}Cobro</button>`)
   + fbar + `<div class="card">${body}</div>`;
 };
 A.act.cobTab = d => { U.pref.set('cobTab', d.k); A.render(); };

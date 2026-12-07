@@ -130,6 +130,26 @@ F.pctAt = function (closes, ct, key, today) {
   return { pct: last !== null ? Math.max(last, sug) : sug, src: 'sugerido' };
 };
 F.expCost = x => (x.has_invoice ? +x.subtotal || 0 : +x.total || 0);
+/* semáforo de una venta: entregado (e), facturado (f) y cobrado (c).
+   k: ok completo · part parcial · todo pendiente · bad vencido/atrasado · na no aplica (sin factura) · nd sin fechas.
+   Vigente = cualquiera de los tres sin terminar. */
+F.saleDots = function (fin, s, today) {
+  const ct = s.ct, st = s.st;
+  const p = F.pctAt(fin.closes, ct, today.slice(0, 7), today);
+  const E = p.pct === null ? { k: 'nd', pct: null }
+    : p.pct >= 100 ? { k: 'ok', pct: 100, src: p.src }
+    : ct.end_date && ct.end_date < today ? { k: 'bad', pct: p.pct, src: p.src }
+    : { k: p.pct > 0 ? 'part' : 'todo', pct: p.pct, src: p.src };
+  const Fb = st.billing === 'efectivo' ? { k: 'na' } : st.unbilled <= TOL ? { k: 'ok' } : st.unbilledAlert ? { k: 'bad' } : st.billedNet > TOL ? { k: 'part' } : { k: 'todo' };
+  let days = 0;
+  if (st.k === 'vencida') {
+    const dues = st.billing === 'efectivo' ? [A.addDays(ct.contracted_at || today, st.credit)] : st.overdue.map(i => i.due_date || i.issued_at).filter(Boolean);
+    days = dues.length ? Math.max(0, A.diffDays(today, dues.sort()[0])) : 0;
+  }
+  const C = st.balance <= TOL ? { k: 'ok' } : st.k === 'vencida' ? { k: 'bad', days } : st.paid > TOL ? { k: 'part' } : { k: 'todo' };
+  const done = x => x.k === 'ok' || x.k === 'na';
+  return { e: E, f: Fb, c: C, vigente: !(done(E) && done(Fb) && done(C)) };
+};
 
 /* ---------- modelo financiero derivado ---------- */
 F.model = function (M) {

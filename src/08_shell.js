@@ -8,8 +8,9 @@ A.NAV = [
   { k: 'pipeline', name: 'Pipeline', icon: 'kanban', area: 'ventas' }, { k: 'agenda', name: 'Agenda de valor', icon: 'calcheck', area: 'ventas' },
   { k: 'prioridades', name: 'Prioridades', icon: 'grid', area: 'ventas' }, { k: 'cuentas', name: 'Cuentas y contactos', icon: 'building', area: 'ventas' },
   { k: 'inteligencia', name: 'Inteligencia', icon: 'chart', area: 'ventas' },
-  { k: 'finanzas', name: 'Resumen', icon: 'home', area: 'fin' }, { k: 'liquidez', name: 'Liquidez', icon: 'db', area: 'fin' },
-  { k: 'cobranza', name: 'Facturación y cobranza', icon: 'file', area: 'fin' }, { k: 'gastos', name: 'Gastos y presupuesto', icon: 'layers', area: 'fin' },
+  { k: 'finanzas', name: 'Proyectos', icon: 'grid', area: 'fin' }, { k: 'numeros', name: 'Números del mes', icon: 'zap', area: 'fin' },
+  { k: 'cobranza', name: 'Facturas y cobros', icon: 'file', area: 'fin' }, { k: 'liquidez', name: 'Liquidez', icon: 'db', area: 'fin' },
+  { k: 'gastos', name: 'Gastos y presupuesto', icon: 'layers', area: 'fin' },
   { k: 'resultados', name: 'Resultados', icon: 'chart', area: 'fin' }, { k: 'compensacion', name: 'Tu compensación', icon: 'user', area: 'fin' },
   { k: 'cierre', name: 'Cierre de mes', icon: 'calcheck', area: 'fin' },
   { k: 'ajustes', name: 'Ajustes', icon: 'settings', area: 'cfg' }, { k: 'alertas', name: 'Alertas', icon: 'alert', area: 'cfg' },
@@ -58,7 +59,7 @@ A.badges = function (M) {
   const lateLeads = M.leads.filter(l => { const s = A.calc.leadSla(l, M.cfg); return !s.done && s.late; }).length;
   const overdue = M.tasks.filter(t => t.owner_side === 'arewa' && t.status === 'pendiente' && t.due && t.due < M.today).length + M.opps.filter(o => A.calc.isOpen(o) && M.ov[o.id].health.k === 'vencida').length;
   const F = A.fin && A.fin.model ? A.fin.model(M) : null;
-  return { leads: lateLeads, agenda: overdue, cobranza: F ? F.sales.filter(s => s.st.k === 'vencida').length : 0, cierre: F && F.closePending ? 1 : 0 };
+  return { leads: lateLeads, agenda: overdue, finanzas: F ? F.sales.filter(s => s.st.k === 'vencida').length : 0, cierre: F && F.closePending ? 1 : 0 };
 };
 A.sidebar = function (M, r) {
   const S = A.S;
@@ -91,7 +92,7 @@ A.bottomNav = function (r) {
   const cur = r.v === 'opp' ? 'pipeline' : r.v === 'account' ? 'cuentas' : r.v;
   const area = A.areaOf(r.v) === 'cfg' ? (A.lastArea || 'ventas') : A.areaOf(r.v);
   const items = area === 'fin'
-    ? [['finanzas', 'Resumen', 'home'], ['cobranza', 'Cobranza', 'file'], ['gastos', 'Gastos', 'layers'], ['inicio', 'Ventas', 'kanban']]
+    ? [['finanzas', 'Proyectos', 'grid'], ['numeros', 'Números', 'zap'], ['cobranza', 'Facturas', 'file'], ['inicio', 'Ventas', 'kanban']]
     : [['inicio', 'Hoy', 'home'], ['pipeline', 'Pipeline', 'kanban'], ['agenda', 'Agenda', 'calcheck'], ['finanzas', 'Finanzas', 'chart']];
   return items.map(([k, n, ic]) => `<a href="#${k}" ${cur === k ? 'aria-current="page"' : ''} data-act="nav">${I(ic)}<span>${n}</span></a>`).join('') + `<button type="button" data-act="menu" aria-label="Más opciones">${I('menu')}<span>Más</span></button>`;
 };

@@ -157,7 +157,7 @@ I.stage = function (text, fileName, profile, store, opts) {
       row.next_due = A.parseLooseDate(get(r, 'proximo_paso'));
       if (get(r, 'proximo_paso') && !row.next_due) row.issues.push(`Fecha de próximo paso no interpretable «${get(r, 'proximo_paso')}»`);
       if (get(r, 'mes')) row.notes.push(`Mes «${get(r, 'mes')}» se conserva; no es fecha de cierre`);
-      if (/core|brava|nurami/i.test(row.legacy.producto)) row.notes.push('Producto histórico (CORE/Brava): se conserva el nombre, no se reclasifica');
+      if (/core|brava|nurami/i.test(row.legacy.producto)) row.notes.push('Producto histórico: se conserva el nombre, no se reclasifica');
       if (!company) { row.issues.push('Sin empresa'); row.action = 'revisar'; }
     } else if (profile === 'ingresos') {
       I.rowIngresos(row, k => get(r, k), company, ctx);

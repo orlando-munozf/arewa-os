@@ -532,3 +532,80 @@ pre.code{background:var(--paper);border:1px solid var(--line);border-radius:10px
 .field input.auth-code{font-size:22px;letter-spacing:.35em;text-align:center;font-variant-numeric:tabular-nums}
 .auth-foot{margin-top:14px;text-align:center}
 .side-foot button.tile{width:100%;font:inherit;color:inherit;cursor:pointer;justify-content:flex-start;text-align:left}
+
+/* ---------- Finanzas · proyectos: vigentes, por mes e historial ---------- */
+.ktiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.ktiles.k4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.kt{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 14px;display:flex;flex-direction:column;gap:1px}
+.kt .k{font-size:12.5px;color:var(--muted)}
+.kt .v{font-size:22px;font-weight:600;letter-spacing:-.02em;line-height:1.25;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kt .s{font-size:12px;color:var(--muted)} .kt .s.bad{color:var(--bad-ink);font-weight:500}
+.pend{display:flex;flex-wrap:wrap;gap:6px;margin:-8px 0 14px} .pend a.chip{text-decoration:none} .pend a.chip:hover{border-color:var(--ink2)}
+.plsum{margin:0 0 8px 2px}
+.plist{padding:2px 12px 6px}
+.prow{display:grid;grid-template-columns:minmax(0,1fr) 62px 104px 84px 108px;gap:10px;align-items:center;width:100%;min-height:42px;padding:7px 6px;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;cursor:pointer;font-size:13.5px;border-radius:0;color:var(--ink)}
+.prow.h{grid-template-columns:76px minmax(0,1fr) 62px 104px 84px 108px}
+.prow:hover{background:var(--paper)}
+.prow:focus-visible{position:relative;z-index:1}
+.plist>.prow:last-child,.plist>.prow+.plegend{border-bottom:0}
+.prow.phead,.prow.pfoot{cursor:default;min-height:0;font-size:12px;color:var(--muted)}
+.prow.phead{padding:10px 6px 6px;border-bottom:1px solid var(--line2)}
+.prow.pfoot{font-weight:600;color:var(--ink2);border-top:1px solid var(--line2);border-bottom:0;padding-top:10px}
+.prow.phead:hover,.prow.pfoot:hover{background:none}
+.prow .pn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .prow .pn b{font-weight:600}
+.prow .pv,.prow .pb{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.prow .pb.bad{color:var(--bad-ink);font-weight:600}
+.prow .pd{color:var(--muted);font-size:12.5px;white-space:nowrap}
+.pdots{display:flex;justify-content:space-around;align-items:center}
+.prow.phead .pdots{font-weight:600;color:var(--ink2)}
+.dw{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:18px}
+.dw i{display:none;font-style:normal;font-size:11px;font-weight:600;color:var(--muted)}
+.dot{width:12px;height:12px;border-radius:50%;display:inline-block;flex:none;box-sizing:border-box}
+.dot.ok{background:var(--ok)}
+.dot.part{border:2px solid #E09B00;background:linear-gradient(90deg,#E09B00 50%,transparent 50%)}
+.dot.bad{background:var(--crit)}
+.dot.todo{border:2px solid #B3AB9C}
+.dot.nd{border:2px dashed #B3AB9C}
+.dot.na{width:12px;height:2px;border-radius:1px;background:#C3BBAC}
+.pgh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:16px 6px 6px;border-bottom:1px solid var(--line2);font-size:12.5px;color:var(--muted)}
+.pgh b{font-size:14px;color:var(--ink);font-weight:700}
+.plegend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--muted);margin:10px 2px 0;align-items:center}
+.plegend span{display:inline-flex;align-items:center;gap:6px}
+/* panel lateral de una venta */
+.dov{position:fixed;inset:0;background:rgba(17,17,16,.28);z-index:54}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(460px,100%);background:var(--card);z-index:55;box-shadow:-20px 0 60px rgba(17,17,16,.18);display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain}
+.dr-h{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:18px 20px 14px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card);z-index:1}
+.dr-h h2{font-size:20px;margin:6px 0 2px}
+.dr-h .tag{margin-right:4px}
+.dr-b{padding:16px 20px 28px;display:flex;flex-direction:column;gap:16px}
+.dr-b h3{font-size:13px;color:var(--ink2);margin-bottom:2px}
+.dr-b .kv{grid-template-columns:110px minmax(0,1fr)}
+.dstats{display:grid;gap:8px}
+.dstat{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+.dstat .dot{margin-top:4px} .dstat b{display:block;font-size:13px}
+.dr-acts{display:flex;flex-wrap:wrap;gap:8px}
+.dr-b .li{padding:8px 0} .dr-b .li .bd{display:flex;flex-direction:column;gap:2px}
+@media (max-width:900px){.ktiles.k4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:720px){
+  .ktiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .ktiles.k4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kt{padding:8px 10px;border-radius:12px} .kt .k{font-size:11.5px} .kt .v{font-size:16px} .kt .s{display:none} .ktiles.k4 .kt .s{display:block;font-size:11px}
+  .pend{margin-top:-6px}
+  .plist{padding:0 12px 4px}
+  .prow.phead{display:none}
+  .prow,.prow.h{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"n n n" "l d b";row-gap:5px;padding:10px 2px}
+  .prow .pn{grid-area:n} .prow .pl{grid-area:l} .prow .pv{display:none} .prow .pdots{grid-area:d;justify-content:flex-start;gap:14px;padding-left:4px} .prow .pb{grid-area:b}
+  .prow.h .pd{grid-area:l;font-size:12px} .prow.h .pl{display:none}
+  .prow.pfoot{grid-template-areas:"n n b"} .prow.pfoot .pl,.prow.pfoot .pdots{display:none}
+  .dw i{display:inline}
+  .drawer{top:auto;width:100%;max-height:90vh;border-radius:20px 20px 0 0;box-shadow:0 -20px 60px rgba(17,17,16,.2)}
+}
+.tbl td.ell{max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:720px){
+  .head .acts .btn.sm{height:30px}
+  .pend{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-left:-2px;padding:2px}
+  .pend::-webkit-scrollbar{display:none}
+  .pend .chip{flex:none}
+  .prow,.prow.h{grid-template-columns:66px minmax(0,1fr) auto}
+  .tbl td.ell{max-width:none;white-space:normal}
+}
