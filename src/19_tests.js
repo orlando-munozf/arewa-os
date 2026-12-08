@@ -173,6 +173,29 @@ t('Forecast: excluye pausadas, montos y fechas desconocidos; meta cubierta y met
   const sim = A.calc.forecast(S.model().opps, S.cfg, A.today(), { valuePct: 10 });
   near(sim.cum.c30, 71500); eq(S.model().opps.find(o => o.value_net === 100000).value_net, 100000, 'Simular no muta registros');
 }));
+t('Pronóstico por mes: este mes, 2 y 6 siguientes; vencidas, estancadas y por línea', () => A.withTestStore(S => {
+  const base = { next_step: 'x', next_step_due: '2027-02-12', next_step_owner: 'O' };
+  mkOpp(S, Object.assign({ stage: 's05', value_net: 100000, expected_close: '2027-02-20' }, base));
+  mkOpp(S, Object.assign({ stage: 's06', value_net: 50000, expected_close: '2027-03-15', line: 'core' }, base));
+  mkOpp(S, Object.assign({ stage: 's05', value_net: 40000, expected_close: '2027-07-10' }, base));
+  mkOpp(S, Object.assign({ stage: 's05', value_net: 30000, expected_close: '2027-01-15', opened_at: '2026-11-01' }, base));
+  mkOpp(S, Object.assign({ stage: 's05', value_net: null, expected_close: '2027-02-25' }, base));
+  S.put('contracts', { opportunity_id: 'x', value_net: 20000, contracted_at: '2027-02-03', line: 'core' });
+  S.put('targets', { period: '2027-02', target_net: 100000 });
+  const fc = A.calc.forecastMonths(S.model(), A.today());
+  eq(fc.W.map(x => x.name).join(' | '), 'Febrero | Mar–Abr | Mar–Ago');
+  near(fc.W[0].w, 65000); near(fc.W[0].won, 20000); near(fc.W[0].gap, 15000);
+  near(fc.W[1].w, 40000); near(fc.W[2].w, 66000); eq(fc.W[1].target, null, 'Sin meta registrada: N/D, no cero');
+  near(fc.W[1].byLine.core, 40000); near(fc.W[0].wonByLine.core, 20000);
+  eq(fc.excluded.length, 1); eq(fc.overdue.length, 1); eq(fc.overdue[0].counted, false, 'Cierre de un mes pasado no entra');
+  ok(fc.stalled.some(x => x.o.value_net === 30000), 'Más de 30 días en la etapa = estancada');
+}));
+t('Cuentas históricas: fuera de los selectores; una oportunidad nueva la reactiva', () => A.withTestStore(S => {
+  const h = A.ops.saveAccount({ name: 'Garasnacks', historic: true }), v = A.ops.saveAccount({ name: 'Delmatic' });
+  const live = A.liveAccounts(S.model().accounts).map(a => a.id);
+  ok(!live.includes(h.id) && live.includes(v.id)); ok(A.liveAccounts(S.model().accounts, h.id).some(a => a.id === h.id), 'La ya elegida se conserva');
+  ok(A.calc.matchAccounts('Garasnacks', S.model().accounts)[0].historic);
+}));
 t('CX: sin respuestas N/D; índice = (media−1)/4×100', () => {
   const r0 = A.calc.cx([{ invited_at: '2027-01-01' }]);
   eq(r0.index, null); eq(r0.n, 0); eq(r0.responseRate, 0);
@@ -336,6 +359,21 @@ t('Ganar con el total: el neto sale del total, quien paga es la cuenta y la opor
   eq([S.get('contracts', r2.contract.id).value_net, S.get('contracts', r2.contract.id).end_user], [3000, null], 'Sin factura: neto = total; mismo cliente, sin usuario');
   ok(A.ops.saveSale(r2.contract.id, { total: '3480', billing: 'factura' }).ok);
   eq(S.get('contracts', r2.contract.id).value_net, 3000, 'Editar con total y factura: neto = total ÷ 1.16');
+}));
+t('Eliminar oportunidad: borra lo suyo, el lead regresa; si ya es proyecto pide borrar la venta primero', () => A.withTestStore(S => {
+  const o = mkOpp(S, { stage: 's02', next_step: 'x', next_step_due: '2027-02-12', next_step_owner: 'O', expected_close: '2027-03-01' });
+  S.put('leads', { company: 'Lead prueba', status: 'convertido', opportunity_id: o.id, entered_at: '2027-02-01T10:00:00Z' });
+  A.ops.addTask({ opportunity_id: o.id, title: 'Llamar', owner_side: 'arewa', due: '2027-02-12', type: 'seguimiento' });
+  A.ops.addExpense({ date: '2027-02-04', kind: 'directo', category: 'Viáticos', total: 300, opportunity_id: o.id });
+  ok(A.ops.deleteOpp(o.id).ok);
+  ok(!S.get('opportunities', o.id)); eq(S.all('tasks').filter(x => x.opportunity_id === o.id).length, 0, 'Sus tareas se van');
+  eq([S.all('leads')[0].status, S.all('leads')[0].opportunity_id], ['conversacion', null], 'El lead regresa');
+  eq(S.all('expenses')[0].opportunity_id, null, 'El gasto se queda sin oportunidad');
+  const ct = mkSale(S);
+  const r = A.ops.deleteOpp(ct.opportunity_id); ok(!r.ok && /proyecto/.test(r.errors[0]), 'Proyecto: primero la venta');
+  ok(A.ops.deleteSale(ct.id).ok); ok(A.ops.deleteOpp(ct.opportunity_id).ok, 'Ya sin venta se borra');
+  const l2 = S.put('leads', { company: 'Duplicado', status: 'nuevo', entered_at: '2027-02-01T10:00:00Z' });
+  ok(A.ops.deleteLead(l2.id).ok); ok(!S.get('leads', l2.id));
 }));
 t('Eliminar venta: sin movimientos directo; con cobros pide confirmar y la oportunidad regresa al embudo', () => A.withTestStore(S => {
   const ct = mkSale(S, { value_net: 30000 });

@@ -135,7 +135,7 @@ A.DEFAULT_CONFIG = {
   /* factores AOS que deben estar calificados (no N/D) para entrar a cada etapa; s01 aplica al crear o convertir */
   aosGates: { s01: ['fit', 'need'], s02: ['fit', 'need'], s03: ['fit', 'need', 'viability', 'timing'], s04: ['fit', 'need', 'impact', 'commitment', 'viability', 'timing'], s05: ['fit', 'need', 'impact', 'commitment', 'viability', 'timing'], s06: ['fit', 'need', 'impact', 'commitment', 'viability', 'timing'], s07: ['fit', 'need', 'impact', 'commitment', 'viability', 'timing'] },
   nine: { aosLow: 40, aosHigh: 80, pLow: 0.35, pHigh: 0.80 },
-  cadence: { metaAdsHours: 2, directBizDays: 1, proposalMin: 3, proposalMax: 5, stallDays: 14, nurturing: [30, 60, 90], soonDays: 2 },
+  cadence: { metaAdsHours: 2, directBizDays: 1, proposalMin: 3, proposalMax: 5, stallDays: 14, stageStallDays: 30, nurturing: [30, 60, 90], soonDays: 2 },
   businessHours: { start: 9, end: 18, days: [1, 2, 3, 4, 5] },
   cxMinN: 5,
   vfsVersion: 'vfs-exp-1 (experimental)',
@@ -239,6 +239,9 @@ A.LINES = A.DEFAULT_CONFIG.lines;
 A.ACT_STAGE = { 'Diagnóstico': 'Diagnóstico', 'Diseño': 'Diseño', 'Preparación de materiales': 'Diseño', 'Facilitación': 'Aplicación', 'Coaching individual': 'Aplicación', 'Consulting': 'Aplicación', 'Implementación': 'Aplicación', 'Medición y seguimiento': 'Medición' };
 A.ACT_CLIENT = { 'Diagnóstico': 'Diagnóstico', 'Diseño': 'Diseño del programa', 'Preparación de materiales': 'Preparación de materiales', 'Facilitación': 'Facilitación de sesiones grupales', 'Coaching individual': 'Coaching individual (1 a 1)', 'Consulting': 'Consultoría', 'Implementación': 'Acompañamiento en la implementación', 'Medición y seguimiento': 'Medición y seguimiento' };
 A.PROFILE_CLIENT = { senior: 'Consultor senior', jr: 'Facilitador' };
+A.PERSON_TYPES = [{ k: 'empresa', name: 'Empresa' }, { k: 'persona', name: 'Persona física' }];
+/* cuentas vigentes para elegir; la histórica solo si ya está elegida */
+A.liveAccounts = (list, keepId) => (list || []).filter(a => !a.historic || a.id === keepId);
 A.lineName = k => (A.LINES.find(l => l.k === k) || {}).name || 'Sin línea';
 A.productList = () => ((A.S && A.S.cfg && A.S.cfg.products) || A.DEFAULT_CONFIG.products);
 A.productLine = name => { if (!name) return null; const n = String(name).replace(/ \(histórico\)$/, ''); const p = A.productList().find(x => x.name === n || x.k === n); if (p) return p.line; return /^core/i.test(n) ? 'core' : null; };

@@ -310,7 +310,7 @@ A.act.editSale = d => {
   const v0 = F.estVariable(ct), rate = F.ivaRate(cfg()), title0 = saleTitle(s);
   const tot0 = ct.price_total != null ? +ct.price_total : F.billing(ct) === 'efectivo' ? +ct.value_net || 0 : Math.round((+ct.value_net || 0) * (1 + rate) * 100) / 100;
   const realNet = A.sum(fin.invs.filter(i => i.contract_id === ct.id && i.source !== 'hoja' && i.status !== 'cancelada').map(i => +i.subtotal || 0));
-  const accs = m.accounts.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(a => ({ k: a.id, name: a.name }));
+  const accs = A.liveAccounts(m.accounts, ct.account_id).sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(a => ({ k: a.id, name: a.name }));
   U.modal({
     title: 'Editar venta', sub: e(`${ct.folio ? 'Folio ' + ct.folio + ' · ' : ''}vendida ${A.fmtDate(ct.contracted_at)}`), wide: true,
     body: `<div class="fgrid">

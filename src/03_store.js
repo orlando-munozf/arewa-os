@@ -445,6 +445,31 @@ O.win = function (oppId, d) {
   if (d.invite_cx) S().put('cx_feedback', { opportunity_id: oppId, moment: 'cierre_ganado', invited_at: A.today() });
   return { ok: true, contract };
 };
+/* borrar una oportunidad capturada por error o duplicada. Si ya es proyecto, primero se elimina la venta en Finanzas.
+   Se borran sus seguimientos, tareas, propuestas, AOS e historial; los gastos quedan sin oportunidad; el lead de origen regresa a Leads. */
+const OPP_CHILDREN = ['opp_contacts', 'stage_history', 'score_assessments', 'activities', 'tasks', 'proposals', 'cx_feedback', 'frictions', 'followup_assessments'];
+O.oppLinks = function (oppId) {
+  const n = {}; for (const c of OPP_CHILDREN) n[c] = S().all(c).filter(x => x.opportunity_id === oppId).length;
+  return { n, contract: S().all('contracts').find(c => c.opportunity_id === oppId) || null, leads: S().all('leads').filter(l => l.opportunity_id === oppId) };
+};
+O.deleteOpp = function (oppId) {
+  const o = S().get('opportunities', oppId); if (!o) return err('Oportunidad no encontrada');
+  const L = O.oppLinks(oppId);
+  if (L.contract) return err(`Esta oportunidad ya es el proyecto ${L.contract.folio || ''}. Si fue un error, elimina primero la venta en Finanzas: la oportunidad regresa al embudo y ahí ya se puede borrar.`.replace('  ', ' '));
+  for (const c of OPP_CHILDREN) for (const x of S().all(c).filter(x => x.opportunity_id === oppId)) S().remove(c, x.id, 'oportunidad eliminada');
+  for (const x of S().all('expenses').filter(x => x.opportunity_id === oppId)) S().patch('expenses', x.id, { opportunity_id: null }, 'oportunidad eliminada');
+  for (const l of L.leads) S().patch('leads', l.id, { opportunity_id: null, status: 'conversacion', converted_at: null }, 'su oportunidad se eliminó');
+  S().remove('opportunities', oppId, 'oportunidad eliminada');
+  return { ok: true };
+};
+/* borrar un lead capturado por error; si ya se convirtió, se borra su oportunidad */
+O.deleteLead = function (leadId) {
+  const l = S().get('leads', leadId); if (!l) return err('Lead no encontrado');
+  if (l.opportunity_id && S().get('opportunities', l.opportunity_id)) return err('Este lead ya es oportunidad: si fue un error, elimina la oportunidad y el lead regresa aquí.');
+  for (const c of ['activities', 'tasks']) for (const x of S().all(c).filter(x => x.lead_id === leadId)) S().remove(c, x.id, 'lead eliminado');
+  S().remove('leads', leadId, 'lead eliminado');
+  return { ok: true };
+};
 O.addActivity = function (d) {
   if (!d.date) return err('Fecha requerida.');
   if (!(d.summary || '').trim()) return err('Resume lo entregado o conversado.');

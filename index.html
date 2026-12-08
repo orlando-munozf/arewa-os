@@ -647,6 +647,20 @@ pre.code{background:var(--paper);border:1px solid var(--line);border-radius:10px
 .prow .pname{color:var(--ink)}
 .dr-h .ptag{margin-right:6px}
 .lnk.tiny{font-size:12px}
+/* pronóstico por mes (Pipeline) */
+.fcs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.fct{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.fct .k{font-size:12.5px;color:var(--muted);font-weight:600}
+.fct .v{font-size:clamp(20px,1.9vw,26px);font-weight:600;letter-spacing:-.03em;line-height:1.15;white-space:nowrap}
+.fct .s{font-size:12px;color:var(--muted)}
+.fcm{display:flex;gap:2px;height:8px;border-radius:4px;background:var(--card);border:1px solid var(--line);overflow:hidden;margin:8px 0 6px}
+.fcm i,.fc-leg i{display:block;height:100%;border-radius:3px}
+.fcm i.won,.fc-leg i.won{background:var(--ink2)} .fcm i.wt,.fc-leg i.wt{background:var(--yellow)}
+.fc-leg{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.fc-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-left:6px}
+.fc-gap{color:var(--warn-ink);font-weight:600;margin-left:4px}
+.fc-gap.ok{color:var(--ok-ink);display:inline-flex;align-items:center;gap:3px} .fc-gap svg{width:13px;height:13px}
+@media (max-width:760px){.fcs{grid-template-columns:1fr}}
 
 </style>
 </head>
@@ -1394,7 +1408,7 @@ A.DEFAULT_CONFIG = {
   /* factores AOS que deben estar calificados (no N/D) para entrar a cada etapa; s01 aplica al crear o convertir */
   aosGates: { s01: ['fit', 'need'], s02: ['fit', 'need'], s03: ['fit', 'need', 'viability', 'timing'], s04: ['fit', 'need', 'impact', 'commitment', 'viability', 'timing'], s05: ['fit', 'need', 'impact', 'commitment', 'viability', 'timing'], s06: ['fit', 'need', 'impact', 'commitment', 'viability', 'timing'], s07: ['fit', 'need', 'impact', 'commitment', 'viability', 'timing'] },
   nine: { aosLow: 40, aosHigh: 80, pLow: 0.35, pHigh: 0.80 },
-  cadence: { metaAdsHours: 2, directBizDays: 1, proposalMin: 3, proposalMax: 5, stallDays: 14, nurturing: [30, 60, 90], soonDays: 2 },
+  cadence: { metaAdsHours: 2, directBizDays: 1, proposalMin: 3, proposalMax: 5, stallDays: 14, stageStallDays: 30, nurturing: [30, 60, 90], soonDays: 2 },
   businessHours: { start: 9, end: 18, days: [1, 2, 3, 4, 5] },
   cxMinN: 5,
   vfsVersion: 'vfs-exp-1 (experimental)',
@@ -1498,6 +1512,9 @@ A.LINES = A.DEFAULT_CONFIG.lines;
 A.ACT_STAGE = { 'Diagnóstico': 'Diagnóstico', 'Diseño': 'Diseño', 'Preparación de materiales': 'Diseño', 'Facilitación': 'Aplicación', 'Coaching individual': 'Aplicación', 'Consulting': 'Aplicación', 'Implementación': 'Aplicación', 'Medición y seguimiento': 'Medición' };
 A.ACT_CLIENT = { 'Diagnóstico': 'Diagnóstico', 'Diseño': 'Diseño del programa', 'Preparación de materiales': 'Preparación de materiales', 'Facilitación': 'Facilitación de sesiones grupales', 'Coaching individual': 'Coaching individual (1 a 1)', 'Consulting': 'Consultoría', 'Implementación': 'Acompañamiento en la implementación', 'Medición y seguimiento': 'Medición y seguimiento' };
 A.PROFILE_CLIENT = { senior: 'Consultor senior', jr: 'Facilitador' };
+A.PERSON_TYPES = [{ k: 'empresa', name: 'Empresa' }, { k: 'persona', name: 'Persona física' }];
+/* cuentas vigentes para elegir; la histórica solo si ya está elegida */
+A.liveAccounts = (list, keepId) => (list || []).filter(a => !a.historic || a.id === keepId);
 A.lineName = k => (A.LINES.find(l => l.k === k) || {}).name || 'Sin línea';
 A.productList = () => ((A.S && A.S.cfg && A.S.cfg.products) || A.DEFAULT_CONFIG.products);
 A.productLine = name => { if (!name) return null; const n = String(name).replace(/ \(histórico\)$/, ''); const p = A.productList().find(x => x.name === n || x.k === n); if (p) return p.line; return /^core/i.test(n) ? 'core' : null; };
@@ -1723,6 +1740,32 @@ C.forecast = function (opps, cfg, today, sim) {
   const cum = { c30: bands[1].w, c60: bands[1].w + bands[2].w, c90: bands[1].w + bands[2].w + bands[3].w };
   return { bands, cum, rows, excluded, nOpen: open.length };
 };
+/* pronóstico por mes calendario: este mes, los 2 siguientes y los 6 siguientes (sin contar este) */
+C.oppLine = o => o.line || A.productLine((o.solution || {}).program) || 'arewa';
+C.stageSince = (o, hist) => { const h = (hist || []).filter(x => x.to_stage === o.stage && x.kind !== 'estado').sort((x, y) => (y.at || '').localeCompare(x.at || ''))[0]; return (h && h.at) || o.opened_at || null; };
+C.forecastMonths = function (M, today) {
+  const cfg = M.cfg, ms = A.monthStart(today), mn = s => A.MESES[+s.slice(5, 7) - 1];
+  const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const win = (k, a, b, name) => ({ k, a, b, name, won: 0, wonN: 0, w: 0, v: 0, n: 0, byLine: {}, wonByLine: {}, rows: [], target: C.targetFor(M.targets, a, b) });
+  const n1 = A.addMonths(ms, 1);
+  const W = [win('m0', ms, A.monthEnd(ms), cap(A.MESES_L[+ms.slice(5, 7) - 1])),
+    win('m2', n1, A.monthEnd(A.addMonths(ms, 2)), cap(mn(n1)) + '–' + cap(mn(A.addMonths(ms, 2)))),
+    win('m6', n1, A.monthEnd(A.addMonths(ms, 6)), cap(mn(n1)) + '–' + cap(mn(A.addMonths(ms, 6))))];
+  for (const c of M.contracts) for (const x of W) if (A.inRange(c.contracted_at, x.a, x.b)) { const v = +c.value_net || 0, l = c.line || 'arewa'; x.won += v; x.wonN++; x.wonByLine[l] = (x.wonByLine[l] || 0) + v; }
+  const open = M.opps.filter(C.isOpen), excluded = [], overdue = [], stalled = [];
+  const stallDays = (cfg.cadence && cfg.cadence.stageStallDays) || 30;
+  for (const o of open) {
+    const v = o.value_net === null || o.value_net === undefined ? null : +o.value_net, d = o.expected_close || null, p = C.prob(o, cfg) || 0, line = C.oppLine(o);
+    const since = C.stageSince(o, M.histByOpp[o.id]), age = since ? A.diffDays(today, since) : null;
+    if (age !== null && age > stallDays) stalled.push({ o, age, since });
+    if (d && d < today) overdue.push({ o, d, days: A.diffDays(today, d), counted: d >= ms });
+    if (v === null || !d) { excluded.push({ o, why: v === null && !d ? 'Sin monto ni fecha' : v === null ? 'Sin monto' : 'Sin fecha de cierre' }); continue; }
+    for (const x of W) if (A.inRange(d, x.a, x.b)) { x.w += v * p; x.v += v; x.n++; x.byLine[line] = (x.byLine[line] || 0) + v * p; x.rows.push({ o, v, p, w: v * p, d, line }); }
+  }
+  for (const x of W) { x.rows.sort((r, s) => s.w - r.w); x.gap = x.target === null ? null : x.target - x.won - x.w; }
+  overdue.sort((a, b) => b.days - a.days); stalled.sort((a, b) => b.age - a.age);
+  return { W, excluded, overdue, stalled, stallDays, nOpen: open.length };
+};
 C.wonInPeriod = function (contracts, a, b) {
   const list = contracts.filter(c => A.inRange(c.contracted_at, a, b));
   return { n: list.length, value: A.sum(list.map(c => +c.value_net || 0)), list };
@@ -1888,7 +1931,7 @@ C.matchAccounts = function (name, accounts, exceptId) {
   if (!name) return [];
   return accounts.filter(a => a.id !== exceptId).map(a => ({ a, s: A.similarity(name, a.name) }))
     .filter(x => x.s >= 0.72).sort((x, y) => y.s - x.s).slice(0, 5)
-    .map(x => ({ id: x.a.id, name: x.a.name, s: x.s, level: x.s >= 0.9 ? 'probable' : 'posible' }));
+    .map(x => ({ id: x.a.id, name: x.a.name, s: x.s, level: x.s >= 0.9 ? 'probable' : 'posible', historic: !!x.a.historic }));
 };
 C.matchContacts = function (q, contacts, exceptId) {
   const out = [];
@@ -2546,6 +2589,31 @@ O.win = function (oppId, d) {
   if (payer && (!payer.relation || payer.relation === 'Prospecto')) S().patch('accounts', payer.id, { relation: 'Cliente activo' });
   if (d.invite_cx) S().put('cx_feedback', { opportunity_id: oppId, moment: 'cierre_ganado', invited_at: A.today() });
   return { ok: true, contract };
+};
+/* borrar una oportunidad capturada por error o duplicada. Si ya es proyecto, primero se elimina la venta en Finanzas.
+   Se borran sus seguimientos, tareas, propuestas, AOS e historial; los gastos quedan sin oportunidad; el lead de origen regresa a Leads. */
+const OPP_CHILDREN = ['opp_contacts', 'stage_history', 'score_assessments', 'activities', 'tasks', 'proposals', 'cx_feedback', 'frictions', 'followup_assessments'];
+O.oppLinks = function (oppId) {
+  const n = {}; for (const c of OPP_CHILDREN) n[c] = S().all(c).filter(x => x.opportunity_id === oppId).length;
+  return { n, contract: S().all('contracts').find(c => c.opportunity_id === oppId) || null, leads: S().all('leads').filter(l => l.opportunity_id === oppId) };
+};
+O.deleteOpp = function (oppId) {
+  const o = S().get('opportunities', oppId); if (!o) return err('Oportunidad no encontrada');
+  const L = O.oppLinks(oppId);
+  if (L.contract) return err(`Esta oportunidad ya es el proyecto ${L.contract.folio || ''}. Si fue un error, elimina primero la venta en Finanzas: la oportunidad regresa al embudo y ahí ya se puede borrar.`.replace('  ', ' '));
+  for (const c of OPP_CHILDREN) for (const x of S().all(c).filter(x => x.opportunity_id === oppId)) S().remove(c, x.id, 'oportunidad eliminada');
+  for (const x of S().all('expenses').filter(x => x.opportunity_id === oppId)) S().patch('expenses', x.id, { opportunity_id: null }, 'oportunidad eliminada');
+  for (const l of L.leads) S().patch('leads', l.id, { opportunity_id: null, status: 'conversacion', converted_at: null }, 'su oportunidad se eliminó');
+  S().remove('opportunities', oppId, 'oportunidad eliminada');
+  return { ok: true };
+};
+/* borrar un lead capturado por error; si ya se convirtió, se borra su oportunidad */
+O.deleteLead = function (leadId) {
+  const l = S().get('leads', leadId); if (!l) return err('Lead no encontrado');
+  if (l.opportunity_id && S().get('opportunities', l.opportunity_id)) return err('Este lead ya es oportunidad: si fue un error, elimina la oportunidad y el lead regresa aquí.');
+  for (const c of ['activities', 'tasks']) for (const x of S().all(c).filter(x => x.lead_id === leadId)) S().remove(c, x.id, 'lead eliminado');
+  S().remove('leads', leadId, 'lead eliminado');
+  return { ok: true };
 };
 O.addActivity = function (d) {
   if (!d.date) return err('Fecha requerida.');
@@ -4129,7 +4197,7 @@ document.addEventListener('submit', ev => {
   U.toast((r && r.toast) || 'Guardado'); A.render();
 });
 
-const accOptions = (sel) => U.opt(M().accounts.sort((a, b) => a.name.localeCompare(b.name)).map(a => ({ k: a.id, name: a.name })), sel, '— Elegir cuenta —');
+const accOptions = (sel) => U.opt(A.liveAccounts(M().accounts, sel).sort((a, b) => a.name.localeCompare(b.name)).map(a => ({ k: a.id, name: a.name })), sel, '— Elegir cuenta —');
 const oppOptions = (sel) => U.opt(M().opps.filter(o => o.status === 'activa' || o.status === 'pausada').sort((a, b) => a.name.localeCompare(b.name)).map(o => ({ k: o.id, name: `${U.accName(M(), o.account_id)} · ${o.name}` })), sel, '— Sin oportunidad —');
 const owners = () => cfg().owners;
 const K = () => cfg().cat;
@@ -4151,7 +4219,7 @@ const dupHint = (form) => {
   const box = form.querySelector('[data-dups]'); if (!box) return;
   const v = U.vals(form); const m = M();
   const leads = A.calc.matchLeads({ email: v.email, phone: v.phone, external_id: v.external_id }, m.leads, form.dataset.id);
-  const accs = v.company ? A.calc.matchAccounts(v.company, m.accounts) : [];
+  const accs = v.company ? A.calc.matchAccounts(v.company, A.liveAccounts(m.accounts)) : [];
   const cts = A.calc.matchContacts({ email: v.email, phone: v.phone, name: v.contact_name }, m.contacts);
   const items = [...leads.map(x => `Lead existente: <b>${e(x.name)}</b> (${e(x.why)}, ${e(x.status)})`), ...accs.map(x => `Cuenta ${x.level}: <b>${e(x.name)}</b> (${Math.round(x.s * 100)}%)`), ...cts.map(x => `Contacto ${x.level}: <b>${e(x.name)}</b> (${e(x.why)})`)];
   box.innerHTML = items.length ? `<div class="banner warn" style="margin:0">${I('alert')}<div><b>Posibles duplicados</b><br>${items.join('<br>')}<br><span class="small">Revisa antes de crear; si es la misma persona, actualiza el registro existente.</span></div></div>` : '';
@@ -4166,6 +4234,7 @@ A.leadForm = function (l, d) {
   const enteredLocal = (() => { const p = A.localParts(l.entered_at || A.nowISO()); return `${p.y}-${A.pad(p.m)}-${A.pad(p.d)}T${A.pad(p.h)}:${A.pad(p.mi)}`; })();
   U.modal({
     title: l.id ? 'Editar lead' : 'Nuevo lead', sub: 'Un lead no es oportunidad: conviértelo cuando exista necesidad potencial y contacto asociado.',
+    extra: l.id ? `<button type="button" class="btn ghost danger" data-close data-act="delLead" data-id="${e(l.id)}">${I('trash')}Eliminar</button><span style="flex:1"></span>` : '',
     body: `<div data-dups></div><div class="fgrid">
       ${f('Empresa', 'company', l.company, { opt: true })}${f('Nombre del contacto', 'contact_name', l.contact_name, { opt: true })}
       ${f('Correo', 'email', l.email, { type: 'email', opt: true })}${f('Teléfono / WhatsApp', 'phone', l.phone, { type: 'tel', opt: true })}
@@ -4213,12 +4282,12 @@ A.act.respondLead = d => {
 A.act.convertLead = d => {
   const l = S().get('leads', d.id);
   if (l.opportunity_id) { A.go('opp', l.opportunity_id); return; }
-  const m = M(); const am = A.calc.matchAccounts(l.company, m.accounts);
+  const m = M(); const am = A.calc.matchAccounts(l.company, A.liveAccounts(m.accounts, l.account_id));
   U.modal({
     title: 'Convertir lead en oportunidad', sub: 'La conversión ocurre una sola vez y conserva canal, campaña y origen.',
     body: `${am.length ? `<div class="banner warn" style="margin:0">${I('alert')}<div>Cuenta${am.length > 1 ? 's' : ''} parecida${am.length > 1 ? 's' : ''}: ${am.map(x => `<b>${e(x.name)}</b> (${Math.round(x.s * 100)}%)`).join(', ')}. Elige la existente si es la misma empresa.</div></div>` : ''}
     <div class="fgrid">
-      ${f('Cuenta existente', 'account_id', am[0] && am[0].level === 'probable' ? am[0].id : (l.account_id || ''), { type: 'select', options: m.accounts.map(a => ({ k: a.id, name: a.name })), empty: '— Crear cuenta nueva —' })}
+      ${f('Cuenta existente', 'account_id', am[0] && am[0].level === 'probable' ? am[0].id : (l.account_id || ''), { type: 'select', options: A.liveAccounts(m.accounts, l.account_id).map(a => ({ k: a.id, name: a.name })), empty: '— Crear cuenta nueva —' })}
       ${f('Nombre de cuenta nueva', 'account_name', l.company, { hint: 'Solo si no eliges una existente.' })}
       ${f('Sector', 'sector', '', { type: 'select', options: cfg().dict.sectors, empty: 'Desconocido' })}${f('Tamaño', 'size', '', { type: 'select', options: cfg().dict.sizes, empty: 'Desconocido' })}
       ${needField(l.need_cat || '', { req: true })}${f('Dolor en palabras del cliente', 'pain', l.pain || (l.need_cat ? '' : l.need), { type: 'short', ph: 'En una frase', hint: PAIN_HINT })}
@@ -4273,8 +4342,9 @@ A.accountForm = function (a) {
       ${f('Tamaño (colaboradores)', 'size', a.size, { type: 'select', options: cfg().dict.sizes, empty: 'Desconocido' })}${f('Ciudad', 'city', a.city, { opt: true })}
       ${f('Estado de la relación', 'relation', a.relation || 'Prospecto', { type: 'select', options: cfg().dict.relation })}${f('Próximo contacto', 'next_contact', a.next_contact, { type: 'date', opt: true })}
       ${f('Unidades o sucursales', 'units', a.units, { type: 'number', min: 0, opt: true })}${f('Responsable', 'owner', a.owner || cfg().owner, { type: 'select', options: owners() })}
-      ${f('RFC', 'rfc', a.rfc, { type: 'short', maxlength: 13, opt: true, hint: 'Se llena solo al subir su primera factura.' })}${f('Nota', 'notes', a.notes, { type: 'short', opt: true })}</div>`,
-    init: form => { form.addEventListener('input', () => { const n = form.elements.name.value; const box = form.querySelector('[data-dups]'); const mm = n ? A.calc.matchAccounts(n, M().accounts, a.id) : []; box.innerHTML = mm.length ? `<div class="banner warn" style="margin:0">${I('alert')}<div>Ya existe: ${mm.map(x => `<b>${e(x.name)}</b> (${Math.round(x.s * 100)}%)`).join(', ')}</div></div>` : ''; }); },
+      ${f('Tipo', 'person_type', a.person_type || 'empresa', { type: 'select', options: A.PERSON_TYPES })}${f('RFC', 'rfc', a.rfc, { type: 'short', maxlength: 13, opt: true, hint: 'Se llena solo al subir su primera factura.' })}${f('Nota', 'notes', a.notes, { type: 'short', opt: true })}
+      ${f('Histórica', 'historic', !!a.historic, { type: 'check', text: 'Cuenta histórica: no aparece al elegir cuenta ni en sugerencias', full: true })}</div>`,
+    init: form => { form.addEventListener('input', () => { const n = form.elements.name.value; const box = form.querySelector('[data-dups]'); const mm = n ? A.calc.matchAccounts(n, M().accounts, a.id) : []; box.innerHTML = mm.length ? `<div class="banner warn" style="margin:0">${I('alert')}<div>Ya existe: ${mm.map(x => `<b>${e(x.name)}</b> (${Math.round(x.s * 100)}%${x.historic ? ' · histórica' : ''})`).join(', ')}</div></div>` : ''; }); },
     onSubmit: v => { if (!v.name) return { ok: false, errors: ['El nombre es requerido.'] }; const o = A.ops.saveAccount(Object.assign({}, a, v)); if (!a.id) setTimeout(() => A.go('account', o.id), 50); return { ok: true, toast: 'Cuenta guardada' }; },
   });
 };
@@ -4344,7 +4414,7 @@ A.act.newOpp = d => {
       if (!v.name) v.name = `${v.product || String(v.need_cat).replace(/^Otro: /, '')} · ${accountId ? U.accName(M(), accountId) : v.account_name}`;
       if (!v.acquisition_channel) return { ok: false, errors: ['Registra el canal de adquisición (se conserva como origen).'] };
       if (!v.next_step || !v.next_step_due) return { ok: false, errors: ['Acuerda la siguiente acción con fecha.'] };
-      if (!accountId) { const dup = A.calc.matchAccounts(v.account_name, M().accounts).filter(x => x.level === 'probable'); if (dup.length) return { ok: false, errors: [`Ya existe la cuenta «${dup[0].name}». Elígela en la lista.`] }; accountId = A.ops.saveAccount({ name: v.account_name }).id; }
+      if (!accountId) { const dup = A.calc.matchAccounts(v.account_name, M().accounts).filter(x => x.level === 'probable'); if (dup.length && !dup[0].historic) return { ok: false, errors: [`Ya existe la cuenta «${dup[0].name}». Elígela en la lista.`] }; accountId = dup.length ? dup[0].id : A.ops.saveAccount({ name: v.account_name }).id; if (dup.length) S().patch('accounts', accountId, { historic: false }, 'reactivada por oportunidad nueva'); }
       const data = { aos: q.scores, account_id: accountId, name: v.name, need: v.need, need_cat: v.need_cat, line: v.line, solution: v.product ? { program: v.product } : {}, sales_motion: v.sales_motion, acquisition_channel: v.acquisition_channel, partner_name: v.partner_name, value_net: v.value_net, value_total: v.value_total, next_step: v.next_step, next_step_due: v.next_step_due, next_step_owner: cfg().owner, evidence: 'Necesidad potencial identificada y contacto asociado' };
       if (v.account_type) data.account_type = v.account_type;
       if (prevContract) { data.previous_contract_id = prevContract.id; data.previous_opportunity_id = prevContract.opportunity_id; }
@@ -4461,7 +4531,7 @@ const chipRadio = (name, opts, val) => `<div class="chipsel" role="radiogroup">$
 A.act.win = d => {
   const o = S().get('opportunities', d.id), m = M(), rate = cfg().ivaRate || 0;
   const props = (m.propsByOpp[d.id] || []).filter(p => p.status !== 'borrador').sort((a, b) => b.version - a.version);
-  const accs = m.accounts.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(a => ({ k: a.id, name: a.name }));
+  const accs = A.liveAccounts(m.accounts, o.account_id).sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(a => ({ k: a.id, name: a.name }));
   const lastBill = id => { const c = m.contracts.filter(c => c.account_id === id).sort((a, b) => (b.contracted_at || '').localeCompare(a.contracted_at || ''))[0]; return (c && c.billing) || 'factura'; };
   const net0 = props[0] ? +props[0].value_net : +o.value_net || 0, bill0 = lastBill(o.account_id);
   const tot0 = net0 ? (bill0 === 'efectivo' ? net0 : Math.round(net0 * (1 + rate) * 100) / 100) : '';
@@ -4518,6 +4588,24 @@ A.act.win = d => {
   });
 };
 A.act.winVerbal = d => { U.closeModal(); A.moveForm(d.id, 's07'); };
+/* borrar oportunidades y leads capturados por error (lo que el cliente rechazó se cierra como perdido) */
+A.act.delOpp = d => {
+  const o = S().get('opportunities', d.id); if (!o) return;
+  const L = A.ops.oppLinks(d.id), n = L.n;
+  if (L.contract) return U.modal({ title: 'Eliminar oportunidad', sub: e(o.name), cancel: 'Cerrar',
+    body: `<p>Esta oportunidad ya es el proyecto <b>${e(L.contract.folio || '')}</b> en Finanzas. Si fue un error, elimina primero la venta desde su panel: la oportunidad regresa al embudo y ahí ya se puede borrar.</p>`,
+    extra: `<button type="button" class="btn" data-close data-act="saleGo" data-id="${e(L.contract.id)}">Ver proyecto</button>` });
+  const parts = [[n.activities, 'seguimiento', 'seguimientos'], [n.tasks, 'tarea', 'tareas'], [n.proposals, 'propuesta', 'propuestas']].filter(x => x[0]).map(([k, a, b]) => `${k} ${k === 1 ? a : b}`);
+  U.modal({ title: 'Eliminar oportunidad', sub: e(o.name), submit: 'Eliminar',
+    body: `<p>Se borra esta oportunidad${parts.length ? ' con ' + parts.join(', ') : ''}, su AOS y su historial de etapas.</p>${L.leads.length ? '<p class="small muted">El lead de origen regresa a Leads.</p>' : ''}<p class="tiny muted">Es para duplicados o errores de captura. Si el cliente dijo que no, mejor ciérrala como perdida: así queda el motivo. La base guarda copia de lo que se borra.</p>`,
+    onSubmit: () => { const r = A.ops.deleteOpp(d.id); if (r.ok) setTimeout(() => A.go('pipeline'), 0); return res(r, 'Oportunidad eliminada'); } });
+};
+A.act.delLead = d => {
+  const l = S().get('leads', d.id); if (!l) return;
+  U.modal({ title: 'Eliminar lead', sub: e(l.company || l.contact_name || 'Lead'), submit: 'Eliminar',
+    body: '<p>Se borra este lead y sus seguimientos.</p><p class="tiny muted">Es para duplicados o errores de captura. Si no es cliente para ti, mejor descalifícalo: así queda el motivo.</p>',
+    onSubmit: () => res(A.ops.deleteLead(d.id), 'Lead eliminado') });
+};
 
 /* ---------- actividades y compromisos ---------- */
 A.act.logActivity = d => A.activityForm(d || {});
@@ -5004,7 +5092,7 @@ A.V.pipeline = function (M) {
   const known = list.filter(o => o.value_net !== null && o.value_net !== undefined);
   const tot = A.sum(known.map(o => +o.value_net)), w = A.sum(known.map(o => +o.value_net * (C.prob(o, cfg) || 0)));
   const filters = U.fbar({ id: 'pipe', search: { k: 'pQ', ph: 'Buscar oportunidad o cuenta' },
-    lead: `<div class="seg" role="group" aria-label="Vista"><button aria-pressed="${mode === 'kanban'}" data-act="pMode" data-k="kanban" title="Kanban">${I('kanban')}<span class="hm">Kanban</span></button><button aria-pressed="${mode === 'lista'}" data-act="pMode" data-k="lista" title="Lista">${I('file')}<span class="hm">Lista</span></button></div>`,
+    lead: `<div class="seg" role="group" aria-label="Vista"><button aria-pressed="${mode === 'kanban'}" data-act="pMode" data-k="kanban" title="Kanban">${I('kanban')}<span class="hm">Kanban</span></button><button aria-pressed="${mode === 'lista'}" data-act="pMode" data-k="lista" title="Lista">${I('file')}<span class="hm">Lista</span></button><button aria-pressed="${mode === 'pron'}" data-act="pMode" data-k="pron" title="Pronóstico">${I('chart')}<span class="hm">Pronóstico</span></button></div>`,
     items: [
       { k: 'pStatus', label: 'Estado', single: true, def: 'activa', options: [{ k: 'activa', name: 'Activas' }, { k: 'pausada', name: 'En pausa' }, { k: 'ganada', name: 'Ganadas' }, { k: 'perdida', name: 'Perdidas' }, { k: 'todas', name: 'Todas' }] },
       { k: 'pStage', label: 'Etapa', options: A.STAGES.map(s => ({ k: s.id, name: s.n + ' ' + s.short })) },
@@ -5017,8 +5105,10 @@ A.V.pipeline = function (M) {
       cfg.owners.length > 1 ? { k: 'pOwner', label: 'Responsable', options: cfg.owners } : null,
     ] });
   const summary = `<div class="stats" style="margin-bottom:14px"><div class="stat"><span class="k">Oportunidades</span><span class="v">${list.length}</span></div><div class="stat"><span class="k">Monto neto conocido</span><span class="v">${A.fmtMoney(tot)}</span><span class="s">${list.length - known.length ? (list.length - known.length) + ' sin monto (N/D, no suman cero)' : 'todas con monto'}</span></div>${st === 'activa' ? `<div class="stat"><span class="k">Ponderado</span><span class="v">${A.fmtMoney(w)}</span><span class="s">${e(cfg.stageVersion)}</span></div>` : ''}</div>`;
+  const fc = C.forecastMonths(M, M.today);
   let body;
-  if (mode === 'kanban' && (st === 'activa' || st === 'pausada')) {
+  if (mode === 'pron') body = A.fcBody(M, fc);
+  else if (mode === 'kanban' && (st === 'activa' || st === 'pausada')) {
     body = `<div class="kanban" aria-label="Tablero de etapas">${A.STAGES.map(s => {
       const os = list.filter(o => o.stage === s.id); const kn = os.filter(o => o.value_net !== null && o.value_net !== undefined);
       return `<section class="col" data-col="${s.id}" aria-label="${e(s.name)}"><div class="col-h"><b><span>${s.n} ${e(s.short)}</span><span class="muted">${os.length}</span></b><small>${Math.round(cfg.probs[s.id] * 100)}% · ${A.fmtMoney(A.sum(kn.map(o => +o.value_net)), { short: true })}${os.length - kn.length ? ` · ${os.length - kn.length} N/D` : ''}</small><small title="${e(s.exit)}">Sale con: ${e(s.exit.length > 60 ? s.exit.slice(0, 58) + '…' : s.exit)}</small></div>${os.map(o => A.oppCard(o, M)).join('') || '<div class="small muted" style="padding:6px">Vacía</div>'}</section>`;
@@ -5028,7 +5118,42 @@ A.V.pipeline = function (M) {
     body = `<div class="card">${list.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>Oportunidad</th><th>Etapa</th><th class="r">Neto</th><th class="r">Prob.</th><th class="r">Ponderado</th><th>Cierre</th><th>Siguiente paso</th><th>Salud</th><th>AOS</th><th>VFS</th><th>Modalidad · canal</th></tr></thead><tbody>
       ${list.sort((a, b) => (A.STAGE_IDX[b.stage] ?? 9) - (A.STAGE_IDX[a.stage] ?? 9)).map(o => { const v = M.ov[o.id]; return `<tr class="click" data-open="${e(o.id)}" tabindex="0"><td><b>${e(o.name)}</b><br><span class="small muted">${e(U.accName(M, o.account_id))}</span></td><td>${U.stageChip(o)}</td><td class="r">${U.money(o.value_net)}</td><td class="r">${A.fmtPct(v.prob)}</td><td class="r">${o.value_net === null || o.value_net === undefined || !C.isOpen(o) ? '<span class="nd">—</span>' : A.fmtMoney(o.value_net * v.prob)}</td><td class="nowrap">${o.expected_close ? e(A.fmtDate(o.expected_close)) : '<span class="chip warn">N/D</span>'}</td><td class="small">${e(o.next_step || '')}${o.next_step_due ? '<br>' + e(A.fmtRel(o.next_step_due)) : ''}</td><td>${U.health(v.health)}</td><td>${U.aos(v.aos)}</td><td>${U.vfs(v.vfs)}</td><td class="small">${e(U.motion(o.sales_motion))}<br><span class="muted">${e(o.acquisition_channel || '—')}</span></td></tr>`; }).join('')}</tbody></table></div>` : `<div class="empty">${I('kanban')}<b>Sin oportunidades con estos filtros</b></div>`}</div>`;
   }
-  return `<div class="head"><div class="t"><h1>Pipeline</h1><p class="anchor">Se avanza por evidencia del comprador, no por número de llamadas.</p></div><div class="acts"><button class="btn acc" data-act="newOpp">${I('plus')}Nueva oportunidad</button></div></div>${filters}${summary}${body}`;
+  return `<div class="head"><div class="t"><h1>Pipeline</h1><p class="anchor">Se avanza por evidencia del comprador, no por número de llamadas.</p></div><div class="acts"><button class="btn acc" data-act="newOpp">${I('plus')}Nueva oportunidad</button></div></div>${filters}${st === 'activa' || mode === 'pron' ? A.fcTiles(M, fc) : summary}${body}`;
+};
+/* ---------- pronóstico por mes ---------- */
+const fcm = (x, short) => A.fmtMoney(x, short ? { short: true } : undefined);
+A.fcTiles = function (M, fc) {
+  const tile = x => {
+    const t = x.target, tot = x.won + x.w, scale = Math.max(t || 0, tot) || 1, pw = Math.min(100, x.won / scale * 100), pp = Math.min(100 - pw, x.w / scale * 100);
+    const gap = t === null ? '' : x.gap > 0 ? `<span class="fc-gap">Faltan ${fcm(x.gap)}</span>` : `<span class="fc-gap ok">${I('checkc')}Meta cubierta</span>`;
+    return `<div class="fct" data-k="${x.k}"><span class="k">${e(x.name)}</span><span class="v">${fcm(tot)}</span><span class="s">ganado + ponderado</span>
+      ${t === null ? '' : `<div class="fcm" role="img" aria-label="${e(`Ganado ${A.fmtMoney(x.won)}, ponderado ${A.fmtMoney(x.w)}${t !== null ? ', meta ' + A.fmtMoney(t) : ''}`)}">${pw ? `<i class="won" style="width:${pw.toFixed(1)}%"></i>` : ''}${pp ? `<i class="wt" style="width:${pp.toFixed(1)}%"></i>` : ''}</div>`}
+      <span class="s">Ganado ${fcm(x.won)} · ponderado ${fcm(x.w)}${x.n ? ` (${x.n})` : ''}</span><span class="s">${t === null ? 'Sin meta registrada' : `Meta ${fcm(t)}`} ${gap}</span></div>`;
+  };
+  const noMeta = fc.W.some(x => x.target === null);
+  return `<div class="card fc" style="margin-bottom:14px"><div class="card-h"><h3>${I('target')}Pronóstico</h3><span class="fc-leg small muted"><i class="won"></i>Ganado <i class="wt"></i>Ponderado (monto × probabilidad de la etapa)</span></div>
+    <div class="fcs">${fc.W.map(tile).join('')}</div>
+    <p class="small muted" style="margin-top:10px">${fc.excluded.length ? `<b>${fc.excluded.length} de ${fc.nOpen}</b> activas no cuentan: les falta monto o fecha de cierre. ` : ''}${fc.overdue.filter(x => !x.counted).length ? `${fc.overdue.filter(x => !x.counted).length} con cierre de meses pasados no entran hasta que les pongas fecha nueva. ` : ''}${noMeta ? `<button class="lnk" data-act="setGoal">Registrar meta mensual</button>` : ''}</p></div>`;
+};
+A.fcBody = function (M, fc) {
+  const used = A.LINES.filter(l => fc.W.some(x => x.byLine[l.k] || x.wonByLine[l.k]));
+  const lineTbl = used.length ? `<div class="scroll"><table class="tbl"><thead><tr><th>Línea</th>${fc.W.map(x => `<th class="r">${e(x.name)}</th>`).join('')}</tr></thead><tbody>${used.map(l => `<tr><td><b>${e(l.name)}</b></td>${fc.W.map(x => `<td class="r">${fcm((x.wonByLine[l.k] || 0) + (x.byLine[l.k] || 0))}${x.wonByLine[l.k] ? `<br><span class="tiny muted">ganado ${fcm(x.wonByLine[l.k], 1)}</span>` : ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="small muted">Todavía no hay ganado ni oportunidades con monto y fecha en estos meses.</p>';
+  const m0 = fc.W[0];
+  const rowsTbl = m0.rows.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>Oportunidad</th><th>Etapa</th><th class="r">Prob.</th><th class="r">Neto</th><th class="r">Ponderado</th><th>Cierre</th></tr></thead><tbody>${m0.rows.map(r => `<tr class="click" data-open="${e(r.o.id)}" tabindex="0"><td><b>${e(r.o.name)}</b><br><span class="small muted">${e(U.accName(M, r.o.account_id))} · ${e(A.lineName(r.line))}</span></td><td>${U.stageChip(r.o)}</td><td class="r">${A.fmtPct(r.p)}</td><td class="r">${fcm(r.v)}</td><td class="r"><b>${fcm(r.w)}</b></td><td class="nowrap">${e(A.fmtDate(r.d))}${r.d < M.today ? ' <span class="chip warn">vencida</span>' : ''}</td></tr>`).join('')}</tbody></table></div>` : `<p class="small muted">Ninguna oportunidad tiene cierre previsto en ${e(m0.name.toLowerCase())}.</p>`;
+  const li = (o, sub, btn) => `<div class="li"><div class="bd"><b class="click" data-open="${e(o.id)}">${e(o.name)}</b><span class="small muted">${sub}</span></div>${btn}</div>`;
+  const od = fc.overdue.length ? `<div class="list">${fc.overdue.map(x => li(x.o, `${e(U.accName(M, x.o.account_id))} · cierre ${e(A.fmtDate(x.d))}, hace ${x.days} día(s)${x.counted ? '' : ' · fuera del pronóstico'}`, `<button class="btn sm" data-act="editOpp" data-id="${e(x.o.id)}">Nueva fecha</button>`)).join('')}</div>` : '<p class="small muted">Ninguna activa tiene la fecha de cierre vencida.</p>';
+  const stl = fc.stalled.length ? `<div class="list">${fc.stalled.map(x => li(x.o, `${e(U.accName(M, x.o.account_id))} · ${x.age} días en ${e((A.STAGES.find(s => s.id === x.o.stage) || {}).short || x.o.stage)}`, `<button class="btn sm" data-open="${e(x.o.id)}">Abrir</button>`)).join('')}</div>` : `<p class="small muted">Ninguna lleva más de ${fc.stallDays} días en la misma etapa.</p>`;
+  return `<div class="card" style="margin-bottom:14px"><div class="card-h"><h2>${I('calcheck')}Cierra en ${e(m0.name.toLowerCase())}</h2><span class="small muted">${m0.rows.length} oportunidad(es) · ponderado ${fcm(m0.w)}</span></div>${rowsTbl}</div>
+    <div class="card" style="margin-bottom:14px"><div class="card-h"><h2>${I('chart')}Por línea</h2><span class="small muted">ganado + ponderado</span></div>${lineTbl}</div>
+    <div class="grid g2"><div class="card"><div class="card-h"><h2>${I('alert')}Cierres vencidos</h2><span class="small muted">${fc.overdue.length}</span></div>${od}</div>
+    <div class="card"><div class="card-h"><h2>${I('clock')}Estancadas</h2><span class="small muted">más de ${fc.stallDays} días en la etapa</span></div>${stl}</div></div>
+    <p class="small muted" style="margin-top:10px">Probabilidades por etapa: ${e(M.cfg.stageVersion)}. Se ajustan en Ajustes › Etapas y probabilidades.</p>`;
+};
+A.act.setGoal = () => {
+  const M = A.S.model(), ms = A.monthStart(M.today), months = Array.from({ length: 7 }, (_, i) => A.monthKey(A.addMonths(ms, i)));
+  U.modal({ title: 'Meta mensual', sub: 'Neto atribuible, sin IVA. Se guarda para este mes y los 6 siguientes; luego la cambias mes a mes en Ajustes › Metas.',
+    body: `<div class="fgrid">${U.f('Meta por mes (MXN)', 'goal', '', { type: 'number', min: 0, step: 1000, req: true, full: true })}</div>`,
+    onSubmit: v => { const g = +v.goal; if (!(g > 0)) return { ok: false, errors: ['Escribe la meta mensual.'] }; const d = {}; for (const k of months) if (C.targetFor(M.targets, k + '-01', A.monthEnd(k + '-01')) === null) d['t_' + k] = g; const r = A.forms.targets(d); return { ok: true, toast: r.toast }; } });
 };
 A.act.pMode = d => { U.pref.set('pMode', d.k); A.render(); };
 A.act.clearPipe = () => { for (const k of Object.keys(A.filters)) if (k.startsWith('p') && !['pStatus'].includes(k)) delete A.filters[k]; U.pref.set('filters', A.filters); A.render(); };
@@ -5076,7 +5201,7 @@ A.V.opp = function (M, id) {
   <div class="head"><div class="t"><h1>${e(o.name)}</h1>
     <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">${U.stageChip(o)}${o.status === 'pausada' ? `<span class="chip">${I('pause')}En pausa</span>` : ''}${U.health(v.health)}<span class="tag">${e(A.lineName(o.line || 'arewa'))}</span><span class="tag">${e(U.motion(o.sales_motion))}</span><span class="tag">Canal: ${e(o.acquisition_channel || 'sin registrar')}</span><span class="tag">Cuenta ${o.account_type === 'existente' ? 'existente' : 'nueva'}</span>${o.partner_name ? `<span class="tag">Socio: ${e(o.partner_name)}</span>` : ''}${o.cohort && o.cohort !== 'native' ? `<span class="chip warn">${I('db')}${o.cohort === 'transition' ? 'Transición (migrada)' : 'Histórico (legacy)'}</span>` : ''}</div>
     ${isOpen ? `<p class="anchor">Para avanzar: ${e(s.exit.charAt(0).toLowerCase() + s.exit.slice(1))}.</p>` : ''}</div>
-    <div class="acts">${isOpen ? `<button class="btn pri" data-act="logActivity" data-opp="${e(id)}">${I('msgs')}Registrar seguimiento</button><button class="btn" data-act="move" data-id="${e(id)}">${I('move')}Mover etapa</button><button class="btn acc" data-act="win" data-id="${e(id)}">${I('handshake')}Cerrar ganada</button><button class="btn" data-act="lose" data-id="${e(id)}">Perdida</button><button class="btn" data-act="pause" data-id="${e(id)}">${I('pause')}Pausar</button>` : ''}${o.status === 'pausada' ? `<button class="btn pri" data-act="reactivate" data-id="${e(id)}">${I('refresh')}Reactivar</button><button class="btn" data-act="lose" data-id="${e(id)}">Perdida</button>` : ''}<button class="btn icon" data-act="editOpp" data-id="${e(id)}" aria-label="Editar datos">${I('edit')}</button></div></div>
+    <div class="acts">${isOpen ? `<button class="btn pri" data-act="logActivity" data-opp="${e(id)}">${I('msgs')}Registrar seguimiento</button><button class="btn" data-act="move" data-id="${e(id)}">${I('move')}Mover etapa</button><button class="btn acc" data-act="win" data-id="${e(id)}">${I('handshake')}Cerrar ganada</button><button class="btn" data-act="lose" data-id="${e(id)}">Perdida</button><button class="btn" data-act="pause" data-id="${e(id)}">${I('pause')}Pausar</button>` : ''}${o.status === 'pausada' ? `<button class="btn pri" data-act="reactivate" data-id="${e(id)}">${I('refresh')}Reactivar</button><button class="btn" data-act="lose" data-id="${e(id)}">Perdida</button>` : ''}<button class="btn icon" data-act="editOpp" data-id="${e(id)}" aria-label="Editar datos">${I('edit')}</button><button class="btn icon danger" data-act="delOpp" data-id="${e(id)}" aria-label="Eliminar oportunidad" data-tip="Eliminar oportunidad">${I('trash')}</button></div></div>
   ${o.superseded_by ? `<div class="banner warn">${I('info')}<div>Se reactivó como nueva necesidad: <a href="#opp-${e(o.superseded_by)}">ver la nueva oportunidad</a>.</div></div>` : ''}
   ${o.previous_opportunity_id ? `<div class="banner demo">${I('link')}<div>Expansión o continuidad de <a href="#opp-${e(o.previous_opportunity_id)}">${e((M.oppById[o.previous_opportunity_id] || {}).name || 'oportunidad anterior')}</a>${o.previous_contract_id ? ' (contrato anterior vinculado; su valor no se vuelve a sumar)' : ''}.</div></div>` : ''}
   <div class="card" style="margin-bottom:14px">${stepper(o, M)}
@@ -5495,20 +5620,20 @@ A.act.aosTab = d => { U.pref.set('oppTab', 'aos'); A.go('opp', d.id); };
 
 /* ---------- Cuentas y contactos ---------- */
 A.V.cuentas = function (M) {
-  const tab = U.pref.get('accTab', 'cuentas'), q = A.normName(A.fv('accQ', '')), sec = A.fa('accSec'), rel = A.fa('accRel'), size = A.fa('accSize');
+  const tab = U.pref.get('accTab', 'cuentas'), q = A.normName(A.fv('accQ', '')), sec = A.fa('accSec'), rel = A.fa('accRel'), size = A.fa('accSize'), ast = A.fv('accState', 'vig');
   const head = `<div class="head"><div class="t"><h1>Cuentas y contactos</h1><p class="anchor">Una empresa no es una oportunidad; un contacto tampoco.</p></div><div class="acts"><button class="btn acc" data-act="newAccount">${I('plus')}Cuenta</button><button class="btn" data-act="newContact">${I('plus')}Contacto</button></div></div>
   ${U.fbar({ id: 'acc', search: { k: 'accQ', ph: tab === 'cuentas' ? 'Buscar cuenta' : 'Buscar contacto' },
-    lead: `<div class="seg" role="group"><button aria-pressed="${tab === 'cuentas'}" data-act="accTab" data-k="cuentas">${I('building')}Cuentas<span class="n">${M.accounts.length}</span></button><button aria-pressed="${tab === 'contactos'}" data-act="accTab" data-k="contactos">${I('users')}Contactos<span class="n">${M.contacts.length}</span></button></div>`,
-    items: tab === 'cuentas' ? [{ k: 'accSec', label: 'Sector', options: M.cfg.dict.sectors }, { k: 'accSize', label: 'Tamaño', options: M.cfg.dict.sizes }, { k: 'accRel', label: 'Relación', options: M.cfg.dict.relation }] : [] })}`;
+    lead: `<div class="seg" role="group"><button aria-pressed="${tab === 'cuentas'}" data-act="accTab" data-k="cuentas">${I('building')}Cuentas<span class="n">${M.accounts.filter(a => !a.historic).length}</span></button><button aria-pressed="${tab === 'contactos'}" data-act="accTab" data-k="contactos">${I('users')}Contactos<span class="n">${M.contacts.length}</span></button></div>`,
+    items: tab === 'cuentas' ? [{ k: 'accState', label: 'Estado', single: true, def: 'vig', options: [{ k: 'vig', name: 'Vigentes' }, { k: 'hist', name: 'Históricas' }, { k: 'todas', name: 'Todas' }] }, { k: 'accSec', label: 'Sector', options: M.cfg.dict.sectors }, { k: 'accSize', label: 'Tamaño', options: M.cfg.dict.sizes }, { k: 'accRel', label: 'Relación', options: M.cfg.dict.relation }] : [] })}`;
   if (tab === 'contactos') {
     const cs = M.contacts.filter(c => !q || A.normName([c.name, c.title, c.email, U.accName(M, c.account_id)].join(' ')).includes(q)).sort((a, b) => a.name.localeCompare(b.name));
     return head + `<div class="card">${cs.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>Nombre</th><th>Puesto</th><th>Cuenta</th><th>Preferencia</th><th>Permiso</th><th>Oportunidades</th></tr></thead><tbody>${cs.map(c => `<tr class="click" data-act="editContact" data-id="${e(c.id)}" tabindex="0"><td><b>${e(c.name)}</b></td><td>${e(c.title || '—')}</td><td>${e(U.accName(M, c.account_id))}</td><td>${e(c.pref || '—')}</td><td>${c.opt_out ? `<span class="chip bad">${I('xc')}No contactar</span>` : c.permission === 'si' ? `<span class="chip ok">${I('checkc')}Sí</span>` : c.permission === 'no' ? '<span class="chip bad">No</span>' : '<span class="chip">Pendiente</span>'}</td><td>${(M.linksByCt[c.id] || []).length}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${I('users')}<b>Sin contactos</b></div>`}<p class="tiny muted" style="margin-top:8px">Cumpleaños y notas privadas solo se ven dentro de cada contacto.</p></div>`;
   }
-  const accs = M.accounts.filter(a => (!q || A.normName(a.name).includes(q)) && (!sec.length || sec.includes(a.sector)) && (!rel.length || rel.includes(a.relation)) && (!size.length || size.includes(a.size))).map(a => {
+  const accs = M.accounts.filter(a => (ast === 'todas' || (ast === 'hist') === !!a.historic) && (!q || A.normName(a.name).includes(q)) && (!sec.length || sec.includes(a.sector)) && (!rel.length || rel.includes(a.relation)) && (!size.length || size.includes(a.size))).map(a => {
     const os = M.oppsByAcc[a.id] || [], act = os.filter(C.isOpen), cts = M.contracts.filter(c => c.account_id === a.id);
     return { a, act, os, pipe: A.sum(act.map(o => +o.value_net || 0)), miss: act.filter(o => o.value_net === null || o.value_net === undefined).length, hist: A.sum(cts.map(c => +c.value_net || 0)), nct: cts.length };
   }).sort((x, y) => y.pipe + y.hist - (x.pipe + x.hist) || x.a.name.localeCompare(y.a.name));
-  return head + `<div class="card">${accs.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>Cuenta</th><th>Sector</th><th>Tamaño</th><th>Relación</th><th class="r">Contactos</th><th class="r">Activas</th><th class="r">Pipeline neto</th><th class="r">Contratado</th><th>Próximo contacto</th></tr></thead><tbody>${accs.map(x => `<tr class="click" data-act="go" data-v="account" data-id="${e(x.a.id)}" tabindex="0"><td><b>${e(x.a.name)}</b>${M.cfg.dict.prioritySectors.includes(x.a.sector) ? ' <span class="tag">prioritario</span>' : ''}</td><td>${e(x.a.sector || '—')}</td><td>${e(x.a.size || '—')}</td><td>${e(x.a.relation || '—')}</td><td class="r">${(M.ctByAcc[x.a.id] || []).length}</td><td class="r">${x.act.length}</td><td class="r">${A.fmtMoney(x.pipe)}${x.miss ? `<br><span class="tiny muted">+${x.miss} N/D</span>` : ''}</td><td class="r">${A.fmtMoney(x.hist)}${x.nct ? `<br><span class="tiny muted">${x.nct} contrato(s)</span>` : ''}</td><td>${x.a.next_contact ? e(A.fmtDate(x.a.next_contact)) : '—'}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${I('building')}<b>Sin cuentas con estos filtros</b></div>`}</div>`;
+  return head + `<div class="card">${accs.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>Cuenta</th><th>Sector</th><th>Tamaño</th><th>Relación</th><th class="r">Contactos</th><th class="r">Activas</th><th class="r">Pipeline neto</th><th class="r">Contratado</th><th>Próximo contacto</th></tr></thead><tbody>${accs.map(x => `<tr class="click" data-act="go" data-v="account" data-id="${e(x.a.id)}" tabindex="0"><td><b>${e(x.a.name)}</b>${M.cfg.dict.prioritySectors.includes(x.a.sector) ? ' <span class="tag">prioritario</span>' : ''}${x.a.historic ? ' <span class="tag">histórica</span>' : ''}${x.a.person_type === 'persona' ? '<br><span class="tiny muted">Persona física</span>' : ''}</td><td>${e(x.a.sector || '—')}</td><td>${e(x.a.size || '—')}</td><td>${e(x.a.relation || '—')}</td><td class="r">${(M.ctByAcc[x.a.id] || []).length}</td><td class="r">${x.act.length}</td><td class="r">${A.fmtMoney(x.pipe)}${x.miss ? `<br><span class="tiny muted">+${x.miss} N/D</span>` : ''}</td><td class="r">${A.fmtMoney(x.hist)}${x.nct ? `<br><span class="tiny muted">${x.nct} contrato(s)</span>` : ''}</td><td>${x.a.next_contact ? e(A.fmtDate(x.a.next_contact)) : '—'}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${I('building')}<b>Sin cuentas con estos filtros</b></div>`}</div>`;
 };
 A.act.accTab = d => { U.pref.set('accTab', d.k); A.render(); };
 /* unir dos cuentas del mismo cliente (p. ej. «CELIDERH / INTERCERAMIC» → «Celiderh Servicios» con usuario Interceramic) */
@@ -6321,7 +6446,7 @@ A.act.editSale = d => {
   const v0 = F.estVariable(ct), rate = F.ivaRate(cfg()), title0 = saleTitle(s);
   const tot0 = ct.price_total != null ? +ct.price_total : F.billing(ct) === 'efectivo' ? +ct.value_net || 0 : Math.round((+ct.value_net || 0) * (1 + rate) * 100) / 100;
   const realNet = A.sum(fin.invs.filter(i => i.contract_id === ct.id && i.source !== 'hoja' && i.status !== 'cancelada').map(i => +i.subtotal || 0));
-  const accs = m.accounts.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(a => ({ k: a.id, name: a.name }));
+  const accs = A.liveAccounts(m.accounts, ct.account_id).sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(a => ({ k: a.id, name: a.name }));
   U.modal({
     title: 'Editar venta', sub: e(`${ct.folio ? 'Folio ' + ct.folio + ' · ' : ''}vendida ${A.fmtDate(ct.contracted_at)}`), wide: true,
     body: `<div class="fgrid">
@@ -7545,6 +7670,29 @@ t('Forecast: excluye pausadas, montos y fechas desconocidos; meta cubierta y met
   const sim = A.calc.forecast(S.model().opps, S.cfg, A.today(), { valuePct: 10 });
   near(sim.cum.c30, 71500); eq(S.model().opps.find(o => o.value_net === 100000).value_net, 100000, 'Simular no muta registros');
 }));
+t('Pronóstico por mes: este mes, 2 y 6 siguientes; vencidas, estancadas y por línea', () => A.withTestStore(S => {
+  const base = { next_step: 'x', next_step_due: '2027-02-12', next_step_owner: 'O' };
+  mkOpp(S, Object.assign({ stage: 's05', value_net: 100000, expected_close: '2027-02-20' }, base));
+  mkOpp(S, Object.assign({ stage: 's06', value_net: 50000, expected_close: '2027-03-15', line: 'core' }, base));
+  mkOpp(S, Object.assign({ stage: 's05', value_net: 40000, expected_close: '2027-07-10' }, base));
+  mkOpp(S, Object.assign({ stage: 's05', value_net: 30000, expected_close: '2027-01-15', opened_at: '2026-11-01' }, base));
+  mkOpp(S, Object.assign({ stage: 's05', value_net: null, expected_close: '2027-02-25' }, base));
+  S.put('contracts', { opportunity_id: 'x', value_net: 20000, contracted_at: '2027-02-03', line: 'core' });
+  S.put('targets', { period: '2027-02', target_net: 100000 });
+  const fc = A.calc.forecastMonths(S.model(), A.today());
+  eq(fc.W.map(x => x.name).join(' | '), 'Febrero | Mar–Abr | Mar–Ago');
+  near(fc.W[0].w, 65000); near(fc.W[0].won, 20000); near(fc.W[0].gap, 15000);
+  near(fc.W[1].w, 40000); near(fc.W[2].w, 66000); eq(fc.W[1].target, null, 'Sin meta registrada: N/D, no cero');
+  near(fc.W[1].byLine.core, 40000); near(fc.W[0].wonByLine.core, 20000);
+  eq(fc.excluded.length, 1); eq(fc.overdue.length, 1); eq(fc.overdue[0].counted, false, 'Cierre de un mes pasado no entra');
+  ok(fc.stalled.some(x => x.o.value_net === 30000), 'Más de 30 días en la etapa = estancada');
+}));
+t('Cuentas históricas: fuera de los selectores; una oportunidad nueva la reactiva', () => A.withTestStore(S => {
+  const h = A.ops.saveAccount({ name: 'Garasnacks', historic: true }), v = A.ops.saveAccount({ name: 'Delmatic' });
+  const live = A.liveAccounts(S.model().accounts).map(a => a.id);
+  ok(!live.includes(h.id) && live.includes(v.id)); ok(A.liveAccounts(S.model().accounts, h.id).some(a => a.id === h.id), 'La ya elegida se conserva');
+  ok(A.calc.matchAccounts('Garasnacks', S.model().accounts)[0].historic);
+}));
 t('CX: sin respuestas N/D; índice = (media−1)/4×100', () => {
   const r0 = A.calc.cx([{ invited_at: '2027-01-01' }]);
   eq(r0.index, null); eq(r0.n, 0); eq(r0.responseRate, 0);
@@ -7703,10 +7851,26 @@ t('Ganar con el total: el neto sale del total, quien paga es la cuenta y la opor
   eq([ct.value_net, ct.price_total, ct.account_id, ct.end_user, !!ct.folio], [5000, 5800, socio.id, 'Cuenta prueba', true]);
   eq(s.st.expected, 5800, 'Por cobrar = total capturado');
   const o2 = mkOpp(S, { stage: 's05', next_step: 'x', next_step_due: '2027-02-12', next_step_owner: 'O', expected_close: '2027-03-01' });
-  const r2 = A.ops.win(o2.id, { at: '2027-02-09', acceptance_doc: 'Correo', total: 3000, billing: 'efectivo', no_proposal_reason: 'Venta directa' });
+  const r2 = A.ops.win(o2.id, { at: '2027-02-09', acceptance_doc: 'Correo', total: 3000, billing: 'efectivo', concept: 'CORE FrontLine fase 2', no_proposal_reason: 'Venta directa' });
+  eq(S.get('contracts', r2.contract.id).concept, 'CORE FrontLine fase 2', 'Nombre del proyecto al cerrar');
   eq([S.get('contracts', r2.contract.id).value_net, S.get('contracts', r2.contract.id).end_user], [3000, null], 'Sin factura: neto = total; mismo cliente, sin usuario');
   ok(A.ops.saveSale(r2.contract.id, { total: '3480', billing: 'factura' }).ok);
   eq(S.get('contracts', r2.contract.id).value_net, 3000, 'Editar con total y factura: neto = total ÷ 1.16');
+}));
+t('Eliminar oportunidad: borra lo suyo, el lead regresa; si ya es proyecto pide borrar la venta primero', () => A.withTestStore(S => {
+  const o = mkOpp(S, { stage: 's02', next_step: 'x', next_step_due: '2027-02-12', next_step_owner: 'O', expected_close: '2027-03-01' });
+  S.put('leads', { company: 'Lead prueba', status: 'convertido', opportunity_id: o.id, entered_at: '2027-02-01T10:00:00Z' });
+  A.ops.addTask({ opportunity_id: o.id, title: 'Llamar', owner_side: 'arewa', due: '2027-02-12', type: 'seguimiento' });
+  A.ops.addExpense({ date: '2027-02-04', kind: 'directo', category: 'Viáticos', total: 300, opportunity_id: o.id });
+  ok(A.ops.deleteOpp(o.id).ok);
+  ok(!S.get('opportunities', o.id)); eq(S.all('tasks').filter(x => x.opportunity_id === o.id).length, 0, 'Sus tareas se van');
+  eq([S.all('leads')[0].status, S.all('leads')[0].opportunity_id], ['conversacion', null], 'El lead regresa');
+  eq(S.all('expenses')[0].opportunity_id, null, 'El gasto se queda sin oportunidad');
+  const ct = mkSale(S);
+  const r = A.ops.deleteOpp(ct.opportunity_id); ok(!r.ok && /proyecto/.test(r.errors[0]), 'Proyecto: primero la venta');
+  ok(A.ops.deleteSale(ct.id).ok); ok(A.ops.deleteOpp(ct.opportunity_id).ok, 'Ya sin venta se borra');
+  const l2 = S.put('leads', { company: 'Duplicado', status: 'nuevo', entered_at: '2027-02-01T10:00:00Z' });
+  ok(A.ops.deleteLead(l2.id).ok); ok(!S.get('leads', l2.id));
 }));
 t('Eliminar venta: sin movimientos directo; con cobros pide confirmar y la oportunidad regresa al embudo', () => A.withTestStore(S => {
   const ct = mkSale(S, { value_net: 30000 });

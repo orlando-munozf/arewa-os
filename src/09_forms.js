@@ -19,7 +19,7 @@ document.addEventListener('submit', ev => {
   U.toast((r && r.toast) || 'Guardado'); A.render();
 });
 
-const accOptions = (sel) => U.opt(M().accounts.sort((a, b) => a.name.localeCompare(b.name)).map(a => ({ k: a.id, name: a.name })), sel, '— Elegir cuenta —');
+const accOptions = (sel) => U.opt(A.liveAccounts(M().accounts, sel).sort((a, b) => a.name.localeCompare(b.name)).map(a => ({ k: a.id, name: a.name })), sel, '— Elegir cuenta —');
 const oppOptions = (sel) => U.opt(M().opps.filter(o => o.status === 'activa' || o.status === 'pausada').sort((a, b) => a.name.localeCompare(b.name)).map(o => ({ k: o.id, name: `${U.accName(M(), o.account_id)} · ${o.name}` })), sel, '— Sin oportunidad —');
 const owners = () => cfg().owners;
 const K = () => cfg().cat;
@@ -41,7 +41,7 @@ const dupHint = (form) => {
   const box = form.querySelector('[data-dups]'); if (!box) return;
   const v = U.vals(form); const m = M();
   const leads = A.calc.matchLeads({ email: v.email, phone: v.phone, external_id: v.external_id }, m.leads, form.dataset.id);
-  const accs = v.company ? A.calc.matchAccounts(v.company, m.accounts) : [];
+  const accs = v.company ? A.calc.matchAccounts(v.company, A.liveAccounts(m.accounts)) : [];
   const cts = A.calc.matchContacts({ email: v.email, phone: v.phone, name: v.contact_name }, m.contacts);
   const items = [...leads.map(x => `Lead existente: <b>${e(x.name)}</b> (${e(x.why)}, ${e(x.status)})`), ...accs.map(x => `Cuenta ${x.level}: <b>${e(x.name)}</b> (${Math.round(x.s * 100)}%)`), ...cts.map(x => `Contacto ${x.level}: <b>${e(x.name)}</b> (${e(x.why)})`)];
   box.innerHTML = items.length ? `<div class="banner warn" style="margin:0">${I('alert')}<div><b>Posibles duplicados</b><br>${items.join('<br>')}<br><span class="small">Revisa antes de crear; si es la misma persona, actualiza el registro existente.</span></div></div>` : '';
@@ -56,6 +56,7 @@ A.leadForm = function (l, d) {
   const enteredLocal = (() => { const p = A.localParts(l.entered_at || A.nowISO()); return `${p.y}-${A.pad(p.m)}-${A.pad(p.d)}T${A.pad(p.h)}:${A.pad(p.mi)}`; })();
   U.modal({
     title: l.id ? 'Editar lead' : 'Nuevo lead', sub: 'Un lead no es oportunidad: conviértelo cuando exista necesidad potencial y contacto asociado.',
+    extra: l.id ? `<button type="button" class="btn ghost danger" data-close data-act="delLead" data-id="${e(l.id)}">${I('trash')}Eliminar</button><span style="flex:1"></span>` : '',
     body: `<div data-dups></div><div class="fgrid">
       ${f('Empresa', 'company', l.company, { opt: true })}${f('Nombre del contacto', 'contact_name', l.contact_name, { opt: true })}
       ${f('Correo', 'email', l.email, { type: 'email', opt: true })}${f('Teléfono / WhatsApp', 'phone', l.phone, { type: 'tel', opt: true })}
@@ -103,12 +104,12 @@ A.act.respondLead = d => {
 A.act.convertLead = d => {
   const l = S().get('leads', d.id);
   if (l.opportunity_id) { A.go('opp', l.opportunity_id); return; }
-  const m = M(); const am = A.calc.matchAccounts(l.company, m.accounts);
+  const m = M(); const am = A.calc.matchAccounts(l.company, A.liveAccounts(m.accounts, l.account_id));
   U.modal({
     title: 'Convertir lead en oportunidad', sub: 'La conversión ocurre una sola vez y conserva canal, campaña y origen.',
     body: `${am.length ? `<div class="banner warn" style="margin:0">${I('alert')}<div>Cuenta${am.length > 1 ? 's' : ''} parecida${am.length > 1 ? 's' : ''}: ${am.map(x => `<b>${e(x.name)}</b> (${Math.round(x.s * 100)}%)`).join(', ')}. Elige la existente si es la misma empresa.</div></div>` : ''}
     <div class="fgrid">
-      ${f('Cuenta existente', 'account_id', am[0] && am[0].level === 'probable' ? am[0].id : (l.account_id || ''), { type: 'select', options: m.accounts.map(a => ({ k: a.id, name: a.name })), empty: '— Crear cuenta nueva —' })}
+      ${f('Cuenta existente', 'account_id', am[0] && am[0].level === 'probable' ? am[0].id : (l.account_id || ''), { type: 'select', options: A.liveAccounts(m.accounts, l.account_id).map(a => ({ k: a.id, name: a.name })), empty: '— Crear cuenta nueva —' })}
       ${f('Nombre de cuenta nueva', 'account_name', l.company, { hint: 'Solo si no eliges una existente.' })}
       ${f('Sector', 'sector', '', { type: 'select', options: cfg().dict.sectors, empty: 'Desconocido' })}${f('Tamaño', 'size', '', { type: 'select', options: cfg().dict.sizes, empty: 'Desconocido' })}
       ${needField(l.need_cat || '', { req: true })}${f('Dolor en palabras del cliente', 'pain', l.pain || (l.need_cat ? '' : l.need), { type: 'short', ph: 'En una frase', hint: PAIN_HINT })}
@@ -163,8 +164,9 @@ A.accountForm = function (a) {
       ${f('Tamaño (colaboradores)', 'size', a.size, { type: 'select', options: cfg().dict.sizes, empty: 'Desconocido' })}${f('Ciudad', 'city', a.city, { opt: true })}
       ${f('Estado de la relación', 'relation', a.relation || 'Prospecto', { type: 'select', options: cfg().dict.relation })}${f('Próximo contacto', 'next_contact', a.next_contact, { type: 'date', opt: true })}
       ${f('Unidades o sucursales', 'units', a.units, { type: 'number', min: 0, opt: true })}${f('Responsable', 'owner', a.owner || cfg().owner, { type: 'select', options: owners() })}
-      ${f('RFC', 'rfc', a.rfc, { type: 'short', maxlength: 13, opt: true, hint: 'Se llena solo al subir su primera factura.' })}${f('Nota', 'notes', a.notes, { type: 'short', opt: true })}</div>`,
-    init: form => { form.addEventListener('input', () => { const n = form.elements.name.value; const box = form.querySelector('[data-dups]'); const mm = n ? A.calc.matchAccounts(n, M().accounts, a.id) : []; box.innerHTML = mm.length ? `<div class="banner warn" style="margin:0">${I('alert')}<div>Ya existe: ${mm.map(x => `<b>${e(x.name)}</b> (${Math.round(x.s * 100)}%)`).join(', ')}</div></div>` : ''; }); },
+      ${f('Tipo', 'person_type', a.person_type || 'empresa', { type: 'select', options: A.PERSON_TYPES })}${f('RFC', 'rfc', a.rfc, { type: 'short', maxlength: 13, opt: true, hint: 'Se llena solo al subir su primera factura.' })}${f('Nota', 'notes', a.notes, { type: 'short', opt: true })}
+      ${f('Histórica', 'historic', !!a.historic, { type: 'check', text: 'Cuenta histórica: no aparece al elegir cuenta ni en sugerencias', full: true })}</div>`,
+    init: form => { form.addEventListener('input', () => { const n = form.elements.name.value; const box = form.querySelector('[data-dups]'); const mm = n ? A.calc.matchAccounts(n, M().accounts, a.id) : []; box.innerHTML = mm.length ? `<div class="banner warn" style="margin:0">${I('alert')}<div>Ya existe: ${mm.map(x => `<b>${e(x.name)}</b> (${Math.round(x.s * 100)}%${x.historic ? ' · histórica' : ''})`).join(', ')}</div></div>` : ''; }); },
     onSubmit: v => { if (!v.name) return { ok: false, errors: ['El nombre es requerido.'] }; const o = A.ops.saveAccount(Object.assign({}, a, v)); if (!a.id) setTimeout(() => A.go('account', o.id), 50); return { ok: true, toast: 'Cuenta guardada' }; },
   });
 };
@@ -234,7 +236,7 @@ A.act.newOpp = d => {
       if (!v.name) v.name = `${v.product || String(v.need_cat).replace(/^Otro: /, '')} · ${accountId ? U.accName(M(), accountId) : v.account_name}`;
       if (!v.acquisition_channel) return { ok: false, errors: ['Registra el canal de adquisición (se conserva como origen).'] };
       if (!v.next_step || !v.next_step_due) return { ok: false, errors: ['Acuerda la siguiente acción con fecha.'] };
-      if (!accountId) { const dup = A.calc.matchAccounts(v.account_name, M().accounts).filter(x => x.level === 'probable'); if (dup.length) return { ok: false, errors: [`Ya existe la cuenta «${dup[0].name}». Elígela en la lista.`] }; accountId = A.ops.saveAccount({ name: v.account_name }).id; }
+      if (!accountId) { const dup = A.calc.matchAccounts(v.account_name, M().accounts).filter(x => x.level === 'probable'); if (dup.length && !dup[0].historic) return { ok: false, errors: [`Ya existe la cuenta «${dup[0].name}». Elígela en la lista.`] }; accountId = dup.length ? dup[0].id : A.ops.saveAccount({ name: v.account_name }).id; if (dup.length) S().patch('accounts', accountId, { historic: false }, 'reactivada por oportunidad nueva'); }
       const data = { aos: q.scores, account_id: accountId, name: v.name, need: v.need, need_cat: v.need_cat, line: v.line, solution: v.product ? { program: v.product } : {}, sales_motion: v.sales_motion, acquisition_channel: v.acquisition_channel, partner_name: v.partner_name, value_net: v.value_net, value_total: v.value_total, next_step: v.next_step, next_step_due: v.next_step_due, next_step_owner: cfg().owner, evidence: 'Necesidad potencial identificada y contacto asociado' };
       if (v.account_type) data.account_type = v.account_type;
       if (prevContract) { data.previous_contract_id = prevContract.id; data.previous_opportunity_id = prevContract.opportunity_id; }
@@ -351,7 +353,7 @@ const chipRadio = (name, opts, val) => `<div class="chipsel" role="radiogroup">$
 A.act.win = d => {
   const o = S().get('opportunities', d.id), m = M(), rate = cfg().ivaRate || 0;
   const props = (m.propsByOpp[d.id] || []).filter(p => p.status !== 'borrador').sort((a, b) => b.version - a.version);
-  const accs = m.accounts.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(a => ({ k: a.id, name: a.name }));
+  const accs = A.liveAccounts(m.accounts, o.account_id).sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(a => ({ k: a.id, name: a.name }));
   const lastBill = id => { const c = m.contracts.filter(c => c.account_id === id).sort((a, b) => (b.contracted_at || '').localeCompare(a.contracted_at || ''))[0]; return (c && c.billing) || 'factura'; };
   const net0 = props[0] ? +props[0].value_net : +o.value_net || 0, bill0 = lastBill(o.account_id);
   const tot0 = net0 ? (bill0 === 'efectivo' ? net0 : Math.round(net0 * (1 + rate) * 100) / 100) : '';
@@ -408,6 +410,24 @@ A.act.win = d => {
   });
 };
 A.act.winVerbal = d => { U.closeModal(); A.moveForm(d.id, 's07'); };
+/* borrar oportunidades y leads capturados por error (lo que el cliente rechazó se cierra como perdido) */
+A.act.delOpp = d => {
+  const o = S().get('opportunities', d.id); if (!o) return;
+  const L = A.ops.oppLinks(d.id), n = L.n;
+  if (L.contract) return U.modal({ title: 'Eliminar oportunidad', sub: e(o.name), cancel: 'Cerrar',
+    body: `<p>Esta oportunidad ya es el proyecto <b>${e(L.contract.folio || '')}</b> en Finanzas. Si fue un error, elimina primero la venta desde su panel: la oportunidad regresa al embudo y ahí ya se puede borrar.</p>`,
+    extra: `<button type="button" class="btn" data-close data-act="saleGo" data-id="${e(L.contract.id)}">Ver proyecto</button>` });
+  const parts = [[n.activities, 'seguimiento', 'seguimientos'], [n.tasks, 'tarea', 'tareas'], [n.proposals, 'propuesta', 'propuestas']].filter(x => x[0]).map(([k, a, b]) => `${k} ${k === 1 ? a : b}`);
+  U.modal({ title: 'Eliminar oportunidad', sub: e(o.name), submit: 'Eliminar',
+    body: `<p>Se borra esta oportunidad${parts.length ? ' con ' + parts.join(', ') : ''}, su AOS y su historial de etapas.</p>${L.leads.length ? '<p class="small muted">El lead de origen regresa a Leads.</p>' : ''}<p class="tiny muted">Es para duplicados o errores de captura. Si el cliente dijo que no, mejor ciérrala como perdida: así queda el motivo. La base guarda copia de lo que se borra.</p>`,
+    onSubmit: () => { const r = A.ops.deleteOpp(d.id); if (r.ok) setTimeout(() => A.go('pipeline'), 0); return res(r, 'Oportunidad eliminada'); } });
+};
+A.act.delLead = d => {
+  const l = S().get('leads', d.id); if (!l) return;
+  U.modal({ title: 'Eliminar lead', sub: e(l.company || l.contact_name || 'Lead'), submit: 'Eliminar',
+    body: '<p>Se borra este lead y sus seguimientos.</p><p class="tiny muted">Es para duplicados o errores de captura. Si no es cliente para ti, mejor descalifícalo: así queda el motivo.</p>',
+    onSubmit: () => res(A.ops.deleteLead(d.id), 'Lead eliminado') });
+};
 
 /* ---------- actividades y compromisos ---------- */
 A.act.logActivity = d => A.activityForm(d || {});

@@ -79,7 +79,7 @@ A.V.pipeline = function (M) {
   const known = list.filter(o => o.value_net !== null && o.value_net !== undefined);
   const tot = A.sum(known.map(o => +o.value_net)), w = A.sum(known.map(o => +o.value_net * (C.prob(o, cfg) || 0)));
   const filters = U.fbar({ id: 'pipe', search: { k: 'pQ', ph: 'Buscar oportunidad o cuenta' },
-    lead: `<div class="seg" role="group" aria-label="Vista"><button aria-pressed="${mode === 'kanban'}" data-act="pMode" data-k="kanban" title="Kanban">${I('kanban')}<span class="hm">Kanban</span></button><button aria-pressed="${mode === 'lista'}" data-act="pMode" data-k="lista" title="Lista">${I('file')}<span class="hm">Lista</span></button></div>`,
+    lead: `<div class="seg" role="group" aria-label="Vista"><button aria-pressed="${mode === 'kanban'}" data-act="pMode" data-k="kanban" title="Kanban">${I('kanban')}<span class="hm">Kanban</span></button><button aria-pressed="${mode === 'lista'}" data-act="pMode" data-k="lista" title="Lista">${I('file')}<span class="hm">Lista</span></button><button aria-pressed="${mode === 'pron'}" data-act="pMode" data-k="pron" title="Pronóstico">${I('chart')}<span class="hm">Pronóstico</span></button></div>`,
     items: [
       { k: 'pStatus', label: 'Estado', single: true, def: 'activa', options: [{ k: 'activa', name: 'Activas' }, { k: 'pausada', name: 'En pausa' }, { k: 'ganada', name: 'Ganadas' }, { k: 'perdida', name: 'Perdidas' }, { k: 'todas', name: 'Todas' }] },
       { k: 'pStage', label: 'Etapa', options: A.STAGES.map(s => ({ k: s.id, name: s.n + ' ' + s.short })) },
@@ -92,8 +92,10 @@ A.V.pipeline = function (M) {
       cfg.owners.length > 1 ? { k: 'pOwner', label: 'Responsable', options: cfg.owners } : null,
     ] });
   const summary = `<div class="stats" style="margin-bottom:14px"><div class="stat"><span class="k">Oportunidades</span><span class="v">${list.length}</span></div><div class="stat"><span class="k">Monto neto conocido</span><span class="v">${A.fmtMoney(tot)}</span><span class="s">${list.length - known.length ? (list.length - known.length) + ' sin monto (N/D, no suman cero)' : 'todas con monto'}</span></div>${st === 'activa' ? `<div class="stat"><span class="k">Ponderado</span><span class="v">${A.fmtMoney(w)}</span><span class="s">${e(cfg.stageVersion)}</span></div>` : ''}</div>`;
+  const fc = C.forecastMonths(M, M.today);
   let body;
-  if (mode === 'kanban' && (st === 'activa' || st === 'pausada')) {
+  if (mode === 'pron') body = A.fcBody(M, fc);
+  else if (mode === 'kanban' && (st === 'activa' || st === 'pausada')) {
     body = `<div class="kanban" aria-label="Tablero de etapas">${A.STAGES.map(s => {
       const os = list.filter(o => o.stage === s.id); const kn = os.filter(o => o.value_net !== null && o.value_net !== undefined);
       return `<section class="col" data-col="${s.id}" aria-label="${e(s.name)}"><div class="col-h"><b><span>${s.n} ${e(s.short)}</span><span class="muted">${os.length}</span></b><small>${Math.round(cfg.probs[s.id] * 100)}% · ${A.fmtMoney(A.sum(kn.map(o => +o.value_net)), { short: true })}${os.length - kn.length ? ` · ${os.length - kn.length} N/D` : ''}</small><small title="${e(s.exit)}">Sale con: ${e(s.exit.length > 60 ? s.exit.slice(0, 58) + '…' : s.exit)}</small></div>${os.map(o => A.oppCard(o, M)).join('') || '<div class="small muted" style="padding:6px">Vacía</div>'}</section>`;
@@ -103,7 +105,42 @@ A.V.pipeline = function (M) {
     body = `<div class="card">${list.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>Oportunidad</th><th>Etapa</th><th class="r">Neto</th><th class="r">Prob.</th><th class="r">Ponderado</th><th>Cierre</th><th>Siguiente paso</th><th>Salud</th><th>AOS</th><th>VFS</th><th>Modalidad · canal</th></tr></thead><tbody>
       ${list.sort((a, b) => (A.STAGE_IDX[b.stage] ?? 9) - (A.STAGE_IDX[a.stage] ?? 9)).map(o => { const v = M.ov[o.id]; return `<tr class="click" data-open="${e(o.id)}" tabindex="0"><td><b>${e(o.name)}</b><br><span class="small muted">${e(U.accName(M, o.account_id))}</span></td><td>${U.stageChip(o)}</td><td class="r">${U.money(o.value_net)}</td><td class="r">${A.fmtPct(v.prob)}</td><td class="r">${o.value_net === null || o.value_net === undefined || !C.isOpen(o) ? '<span class="nd">—</span>' : A.fmtMoney(o.value_net * v.prob)}</td><td class="nowrap">${o.expected_close ? e(A.fmtDate(o.expected_close)) : '<span class="chip warn">N/D</span>'}</td><td class="small">${e(o.next_step || '')}${o.next_step_due ? '<br>' + e(A.fmtRel(o.next_step_due)) : ''}</td><td>${U.health(v.health)}</td><td>${U.aos(v.aos)}</td><td>${U.vfs(v.vfs)}</td><td class="small">${e(U.motion(o.sales_motion))}<br><span class="muted">${e(o.acquisition_channel || '—')}</span></td></tr>`; }).join('')}</tbody></table></div>` : `<div class="empty">${I('kanban')}<b>Sin oportunidades con estos filtros</b></div>`}</div>`;
   }
-  return `<div class="head"><div class="t"><h1>Pipeline</h1><p class="anchor">Se avanza por evidencia del comprador, no por número de llamadas.</p></div><div class="acts"><button class="btn acc" data-act="newOpp">${I('plus')}Nueva oportunidad</button></div></div>${filters}${summary}${body}`;
+  return `<div class="head"><div class="t"><h1>Pipeline</h1><p class="anchor">Se avanza por evidencia del comprador, no por número de llamadas.</p></div><div class="acts"><button class="btn acc" data-act="newOpp">${I('plus')}Nueva oportunidad</button></div></div>${filters}${st === 'activa' || mode === 'pron' ? A.fcTiles(M, fc) : summary}${body}`;
+};
+/* ---------- pronóstico por mes ---------- */
+const fcm = (x, short) => A.fmtMoney(x, short ? { short: true } : undefined);
+A.fcTiles = function (M, fc) {
+  const tile = x => {
+    const t = x.target, tot = x.won + x.w, scale = Math.max(t || 0, tot) || 1, pw = Math.min(100, x.won / scale * 100), pp = Math.min(100 - pw, x.w / scale * 100);
+    const gap = t === null ? '' : x.gap > 0 ? `<span class="fc-gap">Faltan ${fcm(x.gap)}</span>` : `<span class="fc-gap ok">${I('checkc')}Meta cubierta</span>`;
+    return `<div class="fct" data-k="${x.k}"><span class="k">${e(x.name)}</span><span class="v">${fcm(tot)}</span><span class="s">ganado + ponderado</span>
+      ${t === null ? '' : `<div class="fcm" role="img" aria-label="${e(`Ganado ${A.fmtMoney(x.won)}, ponderado ${A.fmtMoney(x.w)}${t !== null ? ', meta ' + A.fmtMoney(t) : ''}`)}">${pw ? `<i class="won" style="width:${pw.toFixed(1)}%"></i>` : ''}${pp ? `<i class="wt" style="width:${pp.toFixed(1)}%"></i>` : ''}</div>`}
+      <span class="s">Ganado ${fcm(x.won)} · ponderado ${fcm(x.w)}${x.n ? ` (${x.n})` : ''}</span><span class="s">${t === null ? 'Sin meta registrada' : `Meta ${fcm(t)}`} ${gap}</span></div>`;
+  };
+  const noMeta = fc.W.some(x => x.target === null);
+  return `<div class="card fc" style="margin-bottom:14px"><div class="card-h"><h3>${I('target')}Pronóstico</h3><span class="fc-leg small muted"><i class="won"></i>Ganado <i class="wt"></i>Ponderado (monto × probabilidad de la etapa)</span></div>
+    <div class="fcs">${fc.W.map(tile).join('')}</div>
+    <p class="small muted" style="margin-top:10px">${fc.excluded.length ? `<b>${fc.excluded.length} de ${fc.nOpen}</b> activas no cuentan: les falta monto o fecha de cierre. ` : ''}${fc.overdue.filter(x => !x.counted).length ? `${fc.overdue.filter(x => !x.counted).length} con cierre de meses pasados no entran hasta que les pongas fecha nueva. ` : ''}${noMeta ? `<button class="lnk" data-act="setGoal">Registrar meta mensual</button>` : ''}</p></div>`;
+};
+A.fcBody = function (M, fc) {
+  const used = A.LINES.filter(l => fc.W.some(x => x.byLine[l.k] || x.wonByLine[l.k]));
+  const lineTbl = used.length ? `<div class="scroll"><table class="tbl"><thead><tr><th>Línea</th>${fc.W.map(x => `<th class="r">${e(x.name)}</th>`).join('')}</tr></thead><tbody>${used.map(l => `<tr><td><b>${e(l.name)}</b></td>${fc.W.map(x => `<td class="r">${fcm((x.wonByLine[l.k] || 0) + (x.byLine[l.k] || 0))}${x.wonByLine[l.k] ? `<br><span class="tiny muted">ganado ${fcm(x.wonByLine[l.k], 1)}</span>` : ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="small muted">Todavía no hay ganado ni oportunidades con monto y fecha en estos meses.</p>';
+  const m0 = fc.W[0];
+  const rowsTbl = m0.rows.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>Oportunidad</th><th>Etapa</th><th class="r">Prob.</th><th class="r">Neto</th><th class="r">Ponderado</th><th>Cierre</th></tr></thead><tbody>${m0.rows.map(r => `<tr class="click" data-open="${e(r.o.id)}" tabindex="0"><td><b>${e(r.o.name)}</b><br><span class="small muted">${e(U.accName(M, r.o.account_id))} · ${e(A.lineName(r.line))}</span></td><td>${U.stageChip(r.o)}</td><td class="r">${A.fmtPct(r.p)}</td><td class="r">${fcm(r.v)}</td><td class="r"><b>${fcm(r.w)}</b></td><td class="nowrap">${e(A.fmtDate(r.d))}${r.d < M.today ? ' <span class="chip warn">vencida</span>' : ''}</td></tr>`).join('')}</tbody></table></div>` : `<p class="small muted">Ninguna oportunidad tiene cierre previsto en ${e(m0.name.toLowerCase())}.</p>`;
+  const li = (o, sub, btn) => `<div class="li"><div class="bd"><b class="click" data-open="${e(o.id)}">${e(o.name)}</b><span class="small muted">${sub}</span></div>${btn}</div>`;
+  const od = fc.overdue.length ? `<div class="list">${fc.overdue.map(x => li(x.o, `${e(U.accName(M, x.o.account_id))} · cierre ${e(A.fmtDate(x.d))}, hace ${x.days} día(s)${x.counted ? '' : ' · fuera del pronóstico'}`, `<button class="btn sm" data-act="editOpp" data-id="${e(x.o.id)}">Nueva fecha</button>`)).join('')}</div>` : '<p class="small muted">Ninguna activa tiene la fecha de cierre vencida.</p>';
+  const stl = fc.stalled.length ? `<div class="list">${fc.stalled.map(x => li(x.o, `${e(U.accName(M, x.o.account_id))} · ${x.age} días en ${e((A.STAGES.find(s => s.id === x.o.stage) || {}).short || x.o.stage)}`, `<button class="btn sm" data-open="${e(x.o.id)}">Abrir</button>`)).join('')}</div>` : `<p class="small muted">Ninguna lleva más de ${fc.stallDays} días en la misma etapa.</p>`;
+  return `<div class="card" style="margin-bottom:14px"><div class="card-h"><h2>${I('calcheck')}Cierra en ${e(m0.name.toLowerCase())}</h2><span class="small muted">${m0.rows.length} oportunidad(es) · ponderado ${fcm(m0.w)}</span></div>${rowsTbl}</div>
+    <div class="card" style="margin-bottom:14px"><div class="card-h"><h2>${I('chart')}Por línea</h2><span class="small muted">ganado + ponderado</span></div>${lineTbl}</div>
+    <div class="grid g2"><div class="card"><div class="card-h"><h2>${I('alert')}Cierres vencidos</h2><span class="small muted">${fc.overdue.length}</span></div>${od}</div>
+    <div class="card"><div class="card-h"><h2>${I('clock')}Estancadas</h2><span class="small muted">más de ${fc.stallDays} días en la etapa</span></div>${stl}</div></div>
+    <p class="small muted" style="margin-top:10px">Probabilidades por etapa: ${e(M.cfg.stageVersion)}. Se ajustan en Ajustes › Etapas y probabilidades.</p>`;
+};
+A.act.setGoal = () => {
+  const M = A.S.model(), ms = A.monthStart(M.today), months = Array.from({ length: 7 }, (_, i) => A.monthKey(A.addMonths(ms, i)));
+  U.modal({ title: 'Meta mensual', sub: 'Neto atribuible, sin IVA. Se guarda para este mes y los 6 siguientes; luego la cambias mes a mes en Ajustes › Metas.',
+    body: `<div class="fgrid">${U.f('Meta por mes (MXN)', 'goal', '', { type: 'number', min: 0, step: 1000, req: true, full: true })}</div>`,
+    onSubmit: v => { const g = +v.goal; if (!(g > 0)) return { ok: false, errors: ['Escribe la meta mensual.'] }; const d = {}; for (const k of months) if (C.targetFor(M.targets, k + '-01', A.monthEnd(k + '-01')) === null) d['t_' + k] = g; const r = A.forms.targets(d); return { ok: true, toast: r.toast }; } });
 };
 A.act.pMode = d => { U.pref.set('pMode', d.k); A.render(); };
 A.act.clearPipe = () => { for (const k of Object.keys(A.filters)) if (k.startsWith('p') && !['pStatus'].includes(k)) delete A.filters[k]; U.pref.set('filters', A.filters); A.render(); };

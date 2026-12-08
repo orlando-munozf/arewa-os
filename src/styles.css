@@ -627,3 +627,17 @@ pre.code{background:var(--paper);border:1px solid var(--line);border-radius:10px
 .prow .pname{color:var(--ink)}
 .dr-h .ptag{margin-right:6px}
 .lnk.tiny{font-size:12px}
+/* pronóstico por mes (Pipeline) */
+.fcs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.fct{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.fct .k{font-size:12.5px;color:var(--muted);font-weight:600}
+.fct .v{font-size:clamp(20px,1.9vw,26px);font-weight:600;letter-spacing:-.03em;line-height:1.15;white-space:nowrap}
+.fct .s{font-size:12px;color:var(--muted)}
+.fcm{display:flex;gap:2px;height:8px;border-radius:4px;background:var(--card);border:1px solid var(--line);overflow:hidden;margin:8px 0 6px}
+.fcm i,.fc-leg i{display:block;height:100%;border-radius:3px}
+.fcm i.won,.fc-leg i.won{background:var(--ink2)} .fcm i.wt,.fc-leg i.wt{background:var(--yellow)}
+.fc-leg{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.fc-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-left:6px}
+.fc-gap{color:var(--warn-ink);font-weight:600;margin-left:4px}
+.fc-gap.ok{color:var(--ok-ink);display:inline-flex;align-items:center;gap:3px} .fc-gap svg{width:13px;height:13px}
+@media (max-width:760px){.fcs{grid-template-columns:1fr}}

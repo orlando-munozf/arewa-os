@@ -176,6 +176,32 @@ C.forecast = function (opps, cfg, today, sim) {
   const cum = { c30: bands[1].w, c60: bands[1].w + bands[2].w, c90: bands[1].w + bands[2].w + bands[3].w };
   return { bands, cum, rows, excluded, nOpen: open.length };
 };
+/* pronóstico por mes calendario: este mes, los 2 siguientes y los 6 siguientes (sin contar este) */
+C.oppLine = o => o.line || A.productLine((o.solution || {}).program) || 'arewa';
+C.stageSince = (o, hist) => { const h = (hist || []).filter(x => x.to_stage === o.stage && x.kind !== 'estado').sort((x, y) => (y.at || '').localeCompare(x.at || ''))[0]; return (h && h.at) || o.opened_at || null; };
+C.forecastMonths = function (M, today) {
+  const cfg = M.cfg, ms = A.monthStart(today), mn = s => A.MESES[+s.slice(5, 7) - 1];
+  const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const win = (k, a, b, name) => ({ k, a, b, name, won: 0, wonN: 0, w: 0, v: 0, n: 0, byLine: {}, wonByLine: {}, rows: [], target: C.targetFor(M.targets, a, b) });
+  const n1 = A.addMonths(ms, 1);
+  const W = [win('m0', ms, A.monthEnd(ms), cap(A.MESES_L[+ms.slice(5, 7) - 1])),
+    win('m2', n1, A.monthEnd(A.addMonths(ms, 2)), cap(mn(n1)) + '–' + cap(mn(A.addMonths(ms, 2)))),
+    win('m6', n1, A.monthEnd(A.addMonths(ms, 6)), cap(mn(n1)) + '–' + cap(mn(A.addMonths(ms, 6))))];
+  for (const c of M.contracts) for (const x of W) if (A.inRange(c.contracted_at, x.a, x.b)) { const v = +c.value_net || 0, l = c.line || 'arewa'; x.won += v; x.wonN++; x.wonByLine[l] = (x.wonByLine[l] || 0) + v; }
+  const open = M.opps.filter(C.isOpen), excluded = [], overdue = [], stalled = [];
+  const stallDays = (cfg.cadence && cfg.cadence.stageStallDays) || 30;
+  for (const o of open) {
+    const v = o.value_net === null || o.value_net === undefined ? null : +o.value_net, d = o.expected_close || null, p = C.prob(o, cfg) || 0, line = C.oppLine(o);
+    const since = C.stageSince(o, M.histByOpp[o.id]), age = since ? A.diffDays(today, since) : null;
+    if (age !== null && age > stallDays) stalled.push({ o, age, since });
+    if (d && d < today) overdue.push({ o, d, days: A.diffDays(today, d), counted: d >= ms });
+    if (v === null || !d) { excluded.push({ o, why: v === null && !d ? 'Sin monto ni fecha' : v === null ? 'Sin monto' : 'Sin fecha de cierre' }); continue; }
+    for (const x of W) if (A.inRange(d, x.a, x.b)) { x.w += v * p; x.v += v; x.n++; x.byLine[line] = (x.byLine[line] || 0) + v * p; x.rows.push({ o, v, p, w: v * p, d, line }); }
+  }
+  for (const x of W) { x.rows.sort((r, s) => s.w - r.w); x.gap = x.target === null ? null : x.target - x.won - x.w; }
+  overdue.sort((a, b) => b.days - a.days); stalled.sort((a, b) => b.age - a.age);
+  return { W, excluded, overdue, stalled, stallDays, nOpen: open.length };
+};
 C.wonInPeriod = function (contracts, a, b) {
   const list = contracts.filter(c => A.inRange(c.contracted_at, a, b));
   return { n: list.length, value: A.sum(list.map(c => +c.value_net || 0)), list };
@@ -341,7 +367,7 @@ C.matchAccounts = function (name, accounts, exceptId) {
   if (!name) return [];
   return accounts.filter(a => a.id !== exceptId).map(a => ({ a, s: A.similarity(name, a.name) }))
     .filter(x => x.s >= 0.72).sort((x, y) => y.s - x.s).slice(0, 5)
-    .map(x => ({ id: x.a.id, name: x.a.name, s: x.s, level: x.s >= 0.9 ? 'probable' : 'posible' }));
+    .map(x => ({ id: x.a.id, name: x.a.name, s: x.s, level: x.s >= 0.9 ? 'probable' : 'posible', historic: !!x.a.historic }));
 };
 C.matchContacts = function (q, contacts, exceptId) {
   const out = [];
