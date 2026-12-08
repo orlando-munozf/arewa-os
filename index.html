@@ -661,6 +661,14 @@ pre.code{background:var(--paper);border:1px solid var(--line);border-radius:10px
 .fc-gap{color:var(--warn-ink);font-weight:600;margin-left:4px}
 .fc-gap.ok{color:var(--ok-ink);display:inline-flex;align-items:center;gap:3px} .fc-gap svg{width:13px;height:13px}
 @media (max-width:760px){.fcs{grid-template-columns:1fr}}
+/* minuta de descubrimiento: revisión campo por campo */
+.mn-g{margin-bottom:14px}
+.mn-g h4{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 6px}
+.mn-r{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px;background:var(--card);cursor:pointer}
+.mn-r input{margin-top:3px;flex:none}
+.mn-l{display:flex;flex-direction:column;gap:1px;min-width:0}
+.mn-from{font-size:12px;color:var(--muted);text-decoration:line-through}
+.mn-to{font-size:13px;color:var(--ink);white-space:pre-wrap}
 
 </style>
 </head>
@@ -2682,6 +2690,180 @@ O.handoffMarkdown = function (c) {
   L.push('## Comité', ...(p.contacts || []).map(x => `- ${x.name}${x.title ? ' (' + x.title + ')' : ''}: ${(x.roles || []).map(A.roleName).join(', ')}`), '');
   L.push('## Operación', `- Condiciones de pago: ${p.payment_terms || 'N/D'}`, `- Condiciones de inicio: ${p.start_conditions || 'N/D'}`, `- Calendario: ${p.calendar || 'N/D'}`, `- Riesgos: ${p.risks || 'N/D'}`, `- Responsables: ${p.responsibles || 'N/D'}`, '', '_Generado por Arewá CRM. El proyecto se crea en el gestor de proyectos (módulo pendiente); este handoff no afirma que exista._');
   return L.join('\n');
+};
+})();
+
+/* ===== 03b_minuta.js ===== */
+/* Arewá OS · minuta de descubrimiento (formato minuta-v1)
+   Claude convierte la transcripción o las notas de la llamada en una minuta con bloques fijos (SPIN + comité +
+   inversión + siguiente paso + solución + AOS); aquí solo se lee ese formato, se compara con la oportunidad
+   y se aplica lo que Orlando confirma. Sin IA en la app: si algo no se reconoce, se avisa y no se importa. */
+(function () {
+const A = globalThis.A;
+const O = A.ops, S = () => A.S;
+const MN = (A.minuta = {});
+const key = s => A.strip(String(s || '')).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const ND = v => { const t = String(v === null || v === undefined ? '' : v).trim().replace(/^["“”«']+|["“”»']+$/g, '').trim(); return !t || /^(n\/?d|n\.d\.?|—|-|no se sabe|sin dato|no se dijo|pendiente)$/i.test(t) ? null : t; };
+const list = v => (ND(v) ? ND(v).split(/\s*[,;]\s*/).map(x => x.trim()).filter(Boolean) : []);
+const SECTIONS = [['situacion', 'situacion'], ['problema', 'problema'], ['implicacion', 'implicacion'], ['necesidad', 'necesidad'], ['comite', 'comite'], ['inversion', 'inversion'], ['solucion', 'solucion'], ['aos', 'aos'], ['paso', 'paso']];
+const secOf = h => { const k = key(h); const hit = SECTIONS.find(([w]) => (' ' + k + ' ').includes(' ' + w + ' ') || k.includes(w)); return hit ? hit[1] : 'otra'; };
+MN.AOS_KEYS = { encaje: 'fit', 'encaje estrategico': 'fit', fit: 'fit', necesidad: 'need', need: 'need', impacto: 'impact', 'impacto en el negocio': 'impact', impact: 'impact', compromiso: 'commitment', 'compromiso directivo': 'commitment', commitment: 'commitment', viabilidad: 'viability', 'viabilidad economica': 'viability', viability: 'viability', prioridad: 'timing', 'prioridad temporal': 'timing', timing: 'timing' };
+const flat = x => (Array.isArray(x) ? x : Object.values(x || {}).flat());
+/* valores de catálogo: se aceptan sin acentos ni mayúsculas; lo que no está en el catálogo se avisa */
+const cat = (vals, options) => {
+  const opts = flat(options).map(o => (typeof o === 'object' ? o : { k: o, name: o }));
+  const ok = [], unknown = [];
+  for (const v of vals) { const h = opts.find(o => key(o.name) === key(v) || key(o.k) === key(v)); if (h) { if (!ok.includes(h.k)) ok.push(h.k); } else unknown.push(v); }
+  return { ok, unknown };
+};
+const STANCE = { 'a favor': 'a_favor', favor: 'a_favor', positiva: 'a_favor', neutra: 'neutra', neutral: 'neutra', 'en contra': 'en_contra', contra: 'en_contra', negativa: 'en_contra' };
+const yes = v => /^(si|sí|yes|true|acordado|confirmado)$/i.test(String(v || '').trim());
+
+MN.parse = function (text) {
+  const p = { ok: false, errors: [], warnings: [], format: null, date: null, account: null, opp: null, line: null, need: null, pain: null,
+    disc: {}, triggers: [], main_trigger: null, impacts: [], results: [], value_net: null, expected_close: null, close_unknown: false,
+    next: null, sol: {}, people: [], aos: {}, raw: String(text || '') };
+  const cfg = (A.S && A.S.cfg) || A.mergeConfig({});
+  const lines = p.raw.replace(/\r/g, '').split('\n');
+  let sec = 'top'; const kv = { top: {}, situacion: {}, problema: {}, implicacion: {}, necesidad: {}, comite: {}, inversion: {}, paso: {}, solucion: {}, aos: {} }, items = [];
+  for (const ln of lines) {
+    const t = ln.trim(); if (!t) continue;
+    if (/^##\s+/.test(t)) { sec = secOf(t.replace(/^##\s+/, '')); continue; }
+    if (/^#\s+/.test(t)) continue;
+    if (sec === 'comite' && /^[-*•]\s+/.test(t)) { items.push(t.replace(/^[-*•]\s+/, '')); continue; }
+    const m = t.replace(/^[-*•]\s+/, '').match(/^([^:|]{1,40}):\s*(.*)$/);
+    if (m && kv[sec]) kv[sec][key(m[1])] = m[2].trim();
+  }
+  const T = kv.top;
+  p.format = ND(T.formato);
+  if (p.format !== 'minuta-v1') p.errors.push(p.format ? `Formato «${p.format}» no reconocido; se espera minuta-v1.` : 'No es una minuta: falta la línea «formato: minuta-v1».');
+  p.date = A.parseLooseDate(ND(T.fecha)) || A.today();
+  p.account = ND(T.cuenta); p.opp = ND(T.oportunidad);
+  const ln = ND(T.linea); p.line = ln ? (cat([ln], A.LINES).ok[0] || null) : null;
+  p.pain = ND(T.dolor);
+  if (ND(T.necesidad)) { p.need = cat([ND(T.necesidad)], cfg.cat.needs).ok[0] || null; if (!p.need) p.warnings.push(`Necesidad «${ND(T.necesidad)}» no está en el catálogo: no se importa.`); }
+  const D = Object.assign({}, kv.situacion, kv.problema, kv.implicacion, kv.necesidad, kv.comite, kv.inversion, kv.paso);
+  for (const q of A.DISCOVERY_Q) { const v = ND(D[q.k]); if (v) p.disc[q.k] = v; }
+  const tg = cat(list(kv.problema.detonantes), cfg.dict.triggers); p.triggers = tg.ok;
+  if (tg.unknown.length) p.warnings.push('Detonantes fuera del catálogo: ' + tg.unknown.join(', '));
+  const mt = ND(kv.problema['detonante principal']); if (mt) { const c = cat([mt], cfg.dict.triggers); p.main_trigger = c.ok[0] || null; if (p.main_trigger && !p.triggers.includes(p.main_trigger)) p.triggers.push(p.main_trigger); }
+  const im = cat(list(kv.implicacion.impactos), cfg.cat.impacts); p.impacts = im.ok; if (im.unknown.length) p.warnings.push('Impactos fuera del catálogo: ' + im.unknown.join(', '));
+  const rs = cat(list(kv.necesidad.resultados), cfg.cat.results); p.results = rs.ok; if (rs.unknown.length) p.warnings.push('Resultados fuera del catálogo: ' + rs.unknown.join(', '));
+  const I = kv.inversion;
+  const mon = ND(I['monto neto'] || I.monto); if (mon) { const n = A.num(mon.replace(/mxn|\+\s*iva|neto/gi, '')); if (n !== null && n > 0) p.value_net = n; else p.warnings.push(`Monto «${mon}» no es un número: no se importa.`); }
+  const ce = ND(I['cierre probable'] || I.cierre); if (ce) { p.expected_close = A.parseLooseDate(ce); if (!p.expected_close) p.warnings.push(`Fecha de cierre «${ce}» no se entiende (usa AAAA-MM-DD).`); }
+  const P = kv.paso, step = ND(P.paso), due = A.parseLooseDate(ND(P.fecha));
+  if (step) { p.next = { step, due, agreed: yes(P.acordado) }; if (!due) p.warnings.push('El siguiente paso no trae fecha: no se importa como siguiente paso.'); }
+  const So = kv.solucion;
+  const kd = key(ND(So.tipo) || ''); if (kd) p.sol.kind = /medida/.test(kd) ? 'a_medida' : /catalogo/.test(kd) ? 'catalogo' : null;
+  const prog = ND(So.programa); if (prog) { const pr = A.productList().find(x => key(x.name) === key(prog) || key(x.k) === key(prog)); if (pr) p.sol.program = pr.name; else p.warnings.push(`Programa «${prog}» no está en tus productos: no se importa.`); }
+  for (const [k, f, opts] of [['territorios', 'territories', cfg.dict.territories], ['etapas', 'method_stages', cfg.dict.methodStages], ['formatos', 'formats', cfg.dict.formats]]) { const c = cat(list(So[k]), opts); if (c.ok.length) p.sol[f] = c.ok; if (c.unknown.length) p.warnings.push(`${k.charAt(0).toUpperCase() + k.slice(1)} fuera del catálogo: ${c.unknown.join(', ')}`); }
+  const md = ND(So.modelo); if (md) { const c = cat([md], cfg.dict.economicModels); if (c.ok[0]) p.sol.economic_model = c.ok[0]; else p.warnings.push(`Modelo económico «${md}» fuera del catálogo.`); }
+  if (ND(So.alcance)) p.sol.scope = ND(So.alcance); if (ND(So.promesa)) p.sol.promise = ND(So.promesa);
+  for (const it of items) {
+    const parts = it.split('|').map(x => x.trim()).filter(Boolean); if (!parts.length || !ND(parts[0])) continue;
+    const pe = { name: parts[0], title: null, roles: [], stance: null, email: null, phone: null };
+    for (const x of parts.slice(1)) {
+      const m = x.match(/^([^:]{2,20}):\s*(.*)$/), k = m ? key(m[1]) : '';
+      if (k === 'roles' || k === 'rol') { const c = cat(list(m[2]), A.ROLES); pe.roles = c.ok; if (c.unknown.length) p.warnings.push(`${pe.name}: rol fuera del catálogo (${c.unknown.join(', ')})`); }
+      else if (k === 'postura') pe.stance = STANCE[key(m[2])] || null;
+      else if (k === 'puesto') pe.title = ND(m[2]);
+      else if (k === 'correo' || /@/.test(x)) pe.email = ND(m ? m[2] : x);
+      else if (k === 'telefono' || /^[+\d][\d\s().-]{8,}$/.test(x)) pe.phone = ND(m ? m[2] : x);
+      else if (!pe.title && !m) pe.title = ND(x);
+    }
+    p.people.push(pe);
+  }
+  for (const [k, v] of Object.entries(kv.aos)) {
+    const f = MN.AOS_KEYS[k]; if (!f) continue;
+    const m = String(v).match(/^\s*([0-5])\s*(?:\/\s*5)?\s*[|·—-]\s*(.+)$/);
+    if (m && ND(m[2])) p.aos[f] = { v: +m[1], ev: ND(m[2]) };
+    else if (/^\s*[0-5]\s*$/.test(v)) p.warnings.push(`AOS ${k}: trae nivel pero no evidencia; se pregunta aparte.`);
+  }
+  p.ok = !p.errors.length;
+  return p;
+};
+
+/* qué cambiaría en la oportunidad: un renglón por campo, con el valor de ahora y el de la minuta */
+const show = v => (v === null || v === undefined || v === '' || v === true || v === false || (Array.isArray(v) && !v.length) ? '' : Array.isArray(v) ? v.join(', ') : String(v));
+MN.plan = function (o, p, M) {
+  const rows = [], add = (g, k, label, from, to) => { if (show(to) === '' || show(from) === show(to)) return; rows.push({ g, k, label, from: show(from), to: show(to) }); };
+  const d = o.discovery || {};
+  add('Descubrimiento', 'need_cat', 'Necesidad', o.need_cat, p.need);
+  add('Descubrimiento', 'problem', 'Dolor en palabras del cliente', o.problem, p.pain);
+  for (const q of A.DISCOVERY_Q) add('Descubrimiento', 'disc.' + q.k, q.q, typeof d[q.k] === 'string' ? d[q.k] : '', p.disc[q.k]);
+  add('Descubrimiento', 'triggers', 'Detonantes', o.triggers, p.triggers);
+  add('Descubrimiento', 'main_trigger', 'Detonante principal', o.main_trigger, p.main_trigger);
+  add('Descubrimiento', 'impact_l', 'Impactos', o.impact_l, p.impacts);
+  add('Descubrimiento', 'result_l', 'Resultado deseado', o.result_l, p.results);
+  const links = M.linksByOpp[o.id] || [];
+  p.people.forEach((pe, i) => {
+    const ct = MN.findContact(pe, o.account_id, M), lk = ct && links.find(l => l.contact_id === ct.id);
+    const rl = pe.roles.map(r => (A.ROLES.find(x => x.k === r) || {}).name || r).join(', ');
+    const to = [pe.title, rl, pe.stance ? { a_favor: 'a favor', neutra: 'neutra', en_contra: 'en contra' }[pe.stance] : ''].filter(Boolean).join(' · ');
+    rows.push({ g: 'Comité', k: 'person:' + i, label: pe.name, from: lk ? 'ya está en el comité' : ct ? 'contacto existente, sin ligar' : 'contacto nuevo', to: to || 'sin rol' });
+  });
+  const s = o.solution || {};
+  add('Solución', 'sol.kind', 'Catálogo o a medida', s.kind === 'catalogo' ? 'Catálogo' : s.kind === 'a_medida' ? 'A medida' : '', p.sol.kind === 'catalogo' ? 'Catálogo' : p.sol.kind === 'a_medida' ? 'A medida' : '');
+  for (const [k, l] of [['program', 'Programa'], ['territories', 'Territorios'], ['method_stages', 'Etapas del método'], ['formats', 'Formatos'], ['economic_model', 'Modelo económico'], ['scope', 'Alcance'], ['promise', 'Promesa de impacto']]) add('Solución', 'sol.' + k, l, s[k], p.sol[k]);
+  add('Cierre y siguiente paso', 'value_net', 'Monto neto estimado', o.value_net === null || o.value_net === undefined ? '' : A.fmtMoney(o.value_net), p.value_net === null ? '' : A.fmtMoney(p.value_net));
+  add('Cierre y siguiente paso', 'expected_close', 'Cierre probable', o.expected_close ? A.fmtDate(o.expected_close) : '', p.expected_close ? A.fmtDate(p.expected_close) : '');
+  if (p.next && p.next.due) add('Cierre y siguiente paso', 'next', 'Siguiente paso', o.next_step ? `${o.next_step} · ${A.fmtDate(o.next_step_due)}` : '', `${p.next.step} · ${A.fmtDate(p.next.due)}${p.next.agreed ? ' · acordado' : ''}`);
+  const cur = O.latestScores(o.id) || {};
+  for (const f of A.AOS_FACTORS) { const n = p.aos[f.k]; if (!n) continue; const c = cur[f.k] || {}; add('AOS', 'aos.' + f.k, f.name, c.v === null || c.v === undefined ? '' : `${c.v} · ${c.ev || ''}`, `${n.v} · ${n.ev}`); }
+  rows.push({ g: 'Registro', k: 'activity', label: 'Registrar la sesión como seguimiento', from: '', to: `Videollamada del ${A.fmtDate(p.date)}, con la minuta adjunta` });
+  return rows;
+};
+MN.findContact = function (pe, accountId, M) {
+  const cs = M.contacts.filter(c => c.account_id === accountId);
+  return cs.find(c => pe.email && A.normEmail(c.email) === A.normEmail(pe.email)) || cs.find(c => A.similarity(pe.name, c.name || '') >= 0.9) || null;
+};
+
+/* aplica solo los renglones elegidos; regresa los factores AOS que siguen sin evidencia */
+O.applyMinuta = function (oppId, p, keys) {
+  const o = S().get('opportunities', oppId); if (!o) return { ok: false, errors: ['No existe la oportunidad.'] };
+  const on = new Set(keys || []), M = S().model(), ch = {}, disc = Object.assign({}, o.discovery);
+  let n = 0;
+  if (on.has('need_cat')) { ch.need_cat = p.need; n++; }
+  if (on.has('problem')) { ch.problem = p.pain; n++; }
+  for (const q of A.DISCOVERY_Q) if (on.has('disc.' + q.k)) { disc[q.k] = p.disc[q.k]; n++; }
+  if (A.DISCOVERY_Q.some(q => on.has('disc.' + q.k))) ch.discovery = disc;
+  if (on.has('triggers')) { ch.triggers = p.triggers; n++; }
+  if (on.has('main_trigger')) { ch.main_trigger = p.main_trigger; n++; }
+  if (on.has('impact_l')) { ch.impact_l = p.impacts; ch.impact = p.impacts.join(', '); n++; }
+  if (on.has('result_l')) { ch.result_l = p.results; ch.desired_result = p.results.join(', '); n++; }
+  if (on.has('value_net')) { ch.value_net = p.value_net; n++; }
+  if (on.has('expected_close')) { ch.expected_close = p.expected_close; ch.close_unknown = false; n++; }
+  const sol = Object.assign({}, o.solution); let solN = 0;
+  for (const k of ['kind', 'program', 'territories', 'method_stages', 'formats', 'economic_model', 'scope', 'promise']) if (on.has('sol.' + k)) { sol[k] = p.sol[k]; solN++; }
+  if (solN) { ch.solution = sol; n += solN; if (on.has('sol.program')) ch.line = A.productLine(sol.program) || o.line || 'arewa'; }
+  if (!ch.line && p.line && !o.line) ch.line = p.line;
+  if (Object.keys(ch).length) S().patch('opportunities', oppId, ch, 'minuta de descubrimiento');
+  if (on.has('next') && p.next && p.next.due) { O.setNextStep(oppId, { next_step: p.next.step, next_step_due: p.next.due, next_step_agreed: p.next.agreed }); n++; }
+  const links = M.linksByOpp[oppId] || [];
+  p.people.forEach((pe, i) => {
+    if (!on.has('person:' + i)) return;
+    let ct = MN.findContact(pe, o.account_id, M);
+    if (!ct) ct = O.saveContact({ name: pe.name, title: pe.title, email: pe.email, phone: pe.phone, account_id: o.account_id, source: 'minuta' });
+    else if ((pe.title && !ct.title) || (pe.email && !ct.email) || (pe.phone && !ct.phone)) S().patch('contacts', ct.id, { title: ct.title || pe.title, email: ct.email || pe.email, phone: ct.phone || pe.phone }, 'minuta');
+    const lk = links.find(l => l.contact_id === ct.id);
+    if (lk) S().patch('opp_contacts', lk.id, { roles: [...new Set([...(lk.roles || []), ...pe.roles])], stance: pe.stance || lk.stance }, 'minuta');
+    else S().put('opp_contacts', { opportunity_id: oppId, contact_id: ct.id, roles: pe.roles, stance: pe.stance || 'desconocida', influence: null, access: null });
+    n++;
+  });
+  const aosKs = A.AOS_FACTORS.filter(f => on.has('aos.' + f.k) && p.aos[f.k]).map(f => f.k);
+  if (aosKs.length) {
+    const sc = Object.assign({}, O.latestScores(oppId) || {});
+    for (const k of aosKs) sc[k] = { v: p.aos[k].v, ev: p.aos[k].ev, date: p.date };
+    const r = O.saveAOS(oppId, sc); if (!r.ok) return r; n += aosKs.length;
+  }
+  if (on.has('activity')) {
+    const map = A.actFromCatalog('Videollamada', 'respondio');
+    O.addActivity(Object.assign({}, map, { opportunity_id: oppId, account_id: o.account_id, date: p.date, act_type: 'Videollamada', summary: 'Sesión de descubrimiento · minuta importada', note: p.raw.slice(0, 12000), relevance: 'explicita', source: 'minuta' }));
+  }
+  const after = O.latestScores(oppId) || {};
+  const gaps = A.AOS_FACTORS.filter(f => !after[f.k] || after[f.k].v === null || after[f.k].v === undefined).map(f => f.k);
+  return { ok: true, n, gaps };
 };
 })();
 
@@ -5201,7 +5383,7 @@ A.V.opp = function (M, id) {
   <div class="head"><div class="t"><h1>${e(o.name)}</h1>
     <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">${U.stageChip(o)}${o.status === 'pausada' ? `<span class="chip">${I('pause')}En pausa</span>` : ''}${U.health(v.health)}<span class="tag">${e(A.lineName(o.line || 'arewa'))}</span><span class="tag">${e(U.motion(o.sales_motion))}</span><span class="tag">Canal: ${e(o.acquisition_channel || 'sin registrar')}</span><span class="tag">Cuenta ${o.account_type === 'existente' ? 'existente' : 'nueva'}</span>${o.partner_name ? `<span class="tag">Socio: ${e(o.partner_name)}</span>` : ''}${o.cohort && o.cohort !== 'native' ? `<span class="chip warn">${I('db')}${o.cohort === 'transition' ? 'Transición (migrada)' : 'Histórico (legacy)'}</span>` : ''}</div>
     ${isOpen ? `<p class="anchor">Para avanzar: ${e(s.exit.charAt(0).toLowerCase() + s.exit.slice(1))}.</p>` : ''}</div>
-    <div class="acts">${isOpen ? `<button class="btn pri" data-act="logActivity" data-opp="${e(id)}">${I('msgs')}Registrar seguimiento</button><button class="btn" data-act="move" data-id="${e(id)}">${I('move')}Mover etapa</button><button class="btn acc" data-act="win" data-id="${e(id)}">${I('handshake')}Cerrar ganada</button><button class="btn" data-act="lose" data-id="${e(id)}">Perdida</button><button class="btn" data-act="pause" data-id="${e(id)}">${I('pause')}Pausar</button>` : ''}${o.status === 'pausada' ? `<button class="btn pri" data-act="reactivate" data-id="${e(id)}">${I('refresh')}Reactivar</button><button class="btn" data-act="lose" data-id="${e(id)}">Perdida</button>` : ''}<button class="btn icon" data-act="editOpp" data-id="${e(id)}" aria-label="Editar datos">${I('edit')}</button><button class="btn icon danger" data-act="delOpp" data-id="${e(id)}" aria-label="Eliminar oportunidad" data-tip="Eliminar oportunidad">${I('trash')}</button></div></div>
+    <div class="acts">${isOpen ? `<button class="btn pri" data-act="logActivity" data-opp="${e(id)}">${I('msgs')}Registrar seguimiento</button><button class="btn" data-act="move" data-id="${e(id)}">${I('move')}Mover etapa</button><button class="btn acc" data-act="win" data-id="${e(id)}">${I('handshake')}Cerrar ganada</button><button class="btn" data-act="lose" data-id="${e(id)}">Perdida</button><button class="btn" data-act="pause" data-id="${e(id)}">${I('pause')}Pausar</button>` : ''}${o.status === 'pausada' ? `<button class="btn pri" data-act="reactivate" data-id="${e(id)}">${I('refresh')}Reactivar</button><button class="btn" data-act="lose" data-id="${e(id)}">Perdida</button>` : ''}${isOpen ? `<button class="btn" data-act="minuta" data-id="${e(id)}" title="Llena descubrimiento, comité, solución y AOS desde la minuta de la llamada">${I('upload')}Subir minuta</button>` : ''}<button class="btn icon" data-act="editOpp" data-id="${e(id)}" aria-label="Editar datos">${I('edit')}</button><button class="btn icon danger" data-act="delOpp" data-id="${e(id)}" aria-label="Eliminar oportunidad" data-tip="Eliminar oportunidad">${I('trash')}</button></div></div>
   ${o.superseded_by ? `<div class="banner warn">${I('info')}<div>Se reactivó como nueva necesidad: <a href="#opp-${e(o.superseded_by)}">ver la nueva oportunidad</a>.</div></div>` : ''}
   ${o.previous_opportunity_id ? `<div class="banner demo">${I('link')}<div>Expansión o continuidad de <a href="#opp-${e(o.previous_opportunity_id)}">${e((M.oppById[o.previous_opportunity_id] || {}).name || 'oportunidad anterior')}</a>${o.previous_contract_id ? ' (contrato anterior vinculado; su valor no se vuelve a sumar)' : ''}.</div></div>` : ''}
   <div class="card" style="margin-bottom:14px">${stepper(o, M)}
@@ -5273,7 +5455,7 @@ A.oppTabs = {
     const d = o.discovery || {}, cfg = M.cfg, K = cfg.cat, f2 = A.formsHelpers;
     const covered = A.DISCOVERY_Q.filter(q => d[q.k]).map(q => q.k);
     const toList = (arr, str) => (arr && arr.length ? arr : (str ? String(str).split(/,\s*/) : []));
-    return `<form class="card" data-form="discovery" data-id="${e(o.id)}"><div class="errs" hidden></div><div class="card-h"><h2>${I('msgs')}Descubrimiento</h2><span class="small muted">${covered.length}/${A.DISCOVERY_Q.length} preguntas cubiertas</span></div>
+    return `<form class="card" data-form="discovery" data-id="${e(o.id)}"><div class="errs" hidden></div><div class="card-h"><h2>${I('msgs')}Descubrimiento</h2><span class="small muted">${covered.length}/${A.DISCOVERY_Q.length} preguntas cubiertas · <button type="button" class="lnk" data-act="minuta" data-id="${e(o.id)}">Subir minuta</button></span></div>
       <p class="small muted" style="margin-bottom:12px">Marca lo que ya cubriste en la conversación y elige de los catálogos. Solo el dolor va en palabras del cliente.</p>
       <div class="fgrid">${f2.needField(o.need_cat || '', {})}${f('Dolor en palabras del cliente', 'pain', o.problem, { type: 'short', hint: 'Única nota libre: tu materia prima para la propuesta y el contenido.' })}</div>
       <div class="sec">${f('Preguntas cubiertas', 'covered', covered, { type: 'checks', options: A.DISCOVERY_Q.map(q => ({ k: q.k, name: q.q })), full: true })}</div>
@@ -5373,6 +5555,75 @@ A.bindAOS = function (oppId) {
 A.act.copyHandoff = d => U.copy(A.ops.handoffMarkdown(A.S.get('contracts', d.id)));
 A.act.dlHandoff = d => { const c = A.S.get('contracts', d.id); if (d.fmt === 'json') U.download(`handoff-${c.opportunity_id}.json`, JSON.stringify({ schema: 'arewa-crm-handoff-v1', contract_id: c.id, opportunity_id: c.opportunity_id, account_id: c.account_id, contracted_at: c.contracted_at, value_net: c.value_net, value_total: c.value_total, acceptance_doc: c.acceptance_doc, payload: c.payload }, null, 2), 'application/json'); else U.download(`handoff-${c.opportunity_id}.md`, A.ops.handoffMarkdown(c), 'text/markdown'); };
 A.act.confirmLegacyValue = d => { const o = A.S.get('opportunities', d.id); A.S.patch('opportunities', d.id, { value_net: o.legacy_amount, value_confirmed_at: A.today() }, 'confirmar valor histórico como neto atribuible'); U.toast('Valor confirmado; ya cuenta en el forecast'); };
+})();
+
+/* ===== 13b_minuta_ui.js ===== */
+/* Arewá OS · subir minuta de descubrimiento: pegar o subir el .md → revisar campo por campo → aplicar → completar AOS */
+(function () {
+const A = globalThis.A;
+const e = A.esc, U = A.ui, I = U.i, f = U.f;
+
+A.act.minuta = d => {
+  const o = A.S.get('opportunities', d.id); if (!o) return;
+  U.modal({
+    title: 'Subir minuta de descubrimiento', wide: true, submit: 'Revisar',
+    sub: 'La minuta sale de Claude con la skill de minuta (formato minuta-v1). Nada se guarda hasta que revises.',
+    body: `<div class="fgrid"><label class="field full"><span>Archivo .md o .txt</span><input type="file" name="file" accept=".md,.txt,text/markdown,text/plain"></label>
+      ${f('O pégala aquí', 'text', '', { type: 'textarea', full: true, ph: 'formato: minuta-v1\nfecha: …\ncuenta: …' })}</div>`,
+    init: form => {
+      const ta = form.querySelector('[name=text]'); ta.rows = 10;
+      form.querySelector('[name=file]').addEventListener('change', ev => { const fl = ev.target.files && ev.target.files[0]; if (!fl) return; if (fl.size > 300000) { U.toast('El archivo es demasiado grande para una minuta.'); return; } const r = new FileReader(); r.onload = () => { ta.value = String(r.result || ''); }; r.readAsText(fl); });
+    },
+    onSubmit: v => {
+      const p = A.minuta.parse(v.text || '');
+      if (!p.ok) return { ok: false, errors: p.errors };
+      setTimeout(() => A.minutaReview(o.id, p), 30);
+      return { ok: true };
+    },
+  });
+};
+
+A.minutaReview = function (oppId, p) {
+  const M = A.S.model(), o = M.oppById[oppId], acc = M.acById[o.account_id] || {};
+  const rows = A.minuta.plan(o, p, M);
+  const warn = [...p.warnings];
+  if (p.account && A.normName(p.account) !== A.normName(acc.name || '')) warn.unshift(`La minuta dice «${p.account}» y la oportunidad es de «${acc.name}». Revisa que sea la correcta.`);
+  const groups = [...new Set(rows.map(r => r.g))];
+  const body = `${warn.length ? `<div class="banner warn" style="margin:0 0 12px">${I('alert')}<div><b>Revisa:</b><ul style="margin:4px 0 0 16px;padding:0">${warn.map(w => `<li>${e(w)}</li>`).join('')}</ul></div></div>` : ''}
+    ${groups.map(g => `<div class="mn-g"><h4>${e(g)}</h4>${rows.map((r, i) => r.g !== g ? '' : `<label class="mn-r"><input type="checkbox" name="r_${i}" checked><span class="mn-l"><b>${e(r.label)}</b>${r.from ? `<span class="mn-from">Ahora: ${e(r.from)}</span>` : ''}<span class="mn-to">${e(r.to)}</span></span></label>`).join('')}</div>`).join('')}`;
+  U.modal({
+    title: 'Revisa lo que trae la minuta', xwide: true, submit: `Aplicar a la oportunidad`,
+    sub: e(`${o.name} · llamada del ${A.fmtDate(p.date)}. Desmarca lo que no quieras cambiar.`),
+    body: rows.length > 1 ? body : `<p class="small muted">La minuta no trae nada nuevo para esta oportunidad.</p>${body}`,
+    onSubmit: v => {
+      const keys = rows.filter((r, i) => v['r_' + i]).map(r => r.k);
+      if (!keys.length) return { ok: false, errors: ['No marcaste nada para aplicar.'] };
+      const r = A.ops.applyMinuta(oppId, p, keys);
+      if (!r.ok) return r;
+      if (r.gaps.length) setTimeout(() => A.minutaAOS(oppId, r.gaps), 40);
+      return { ok: true, toast: `Minuta aplicada · ${r.n} campo(s)${r.gaps.length ? '. Falta completar el AOS' : ''}` };
+    },
+  });
+};
+
+/* AOS con preguntas cerradas: solo los factores que la llamada no sostuvo con evidencia */
+A.minutaAOS = function (oppId, gaps) {
+  const cur = A.ops.latestScores(oppId) || {};
+  U.modal({
+    title: 'Completa el AOS', wide: true, submit: 'Guardar AOS',
+    sub: 'La minuta no trajo evidencia para los factores marcados como requeridos. Elige el nivel que mejor describe lo que sabes; si no lo sabes, déjalo en N/D.',
+    body: U.aosq(cur, { req: gaps, source: 'Reunión o llamada', title: 'Calificación AOS', sub: 'Pasa el cursor por cada número para ver qué significa.' }),
+    init: form => A.aosBind(form),
+    onSubmit: v => {
+      const rd = A.aosRead(v);
+      if (rd.error) return { ok: false, errors: [rd.error] };
+      const sc = {};
+      for (const fc of A.AOS_FACTORS) { const c = cur[fc.k], n = rd.scores[fc.k]; sc[fc.k] = c && c.v !== null && c.v !== undefined && n.v === c.v ? c : n; }
+      const r = A.ops.saveAOS(oppId, sc);
+      return r.ok ? { ok: true, toast: 'AOS guardado' } : r;
+    },
+  });
+};
 })();
 
 /* ===== 16b_proposal.js ===== */
@@ -7692,6 +7943,93 @@ t('Cuentas históricas: fuera de los selectores; una oportunidad nueva la reacti
   const live = A.liveAccounts(S.model().accounts).map(a => a.id);
   ok(!live.includes(h.id) && live.includes(v.id)); ok(A.liveAccounts(S.model().accounts, h.id).some(a => a.id === h.id), 'La ya elegida se conserva');
   ok(A.calc.matchAccounts('Garasnacks', S.model().accounts)[0].historic);
+}));
+const MINUTA_EJ = `# Minuta de descubrimiento
+formato: minuta-v1
+fecha: 2027-02-08
+cuenta: Grupo Ejemplo
+oportunidad: Liderazgo de supervisores
+linea: Arewá corporativo
+necesidad: Mandos sin habilidades de liderazgo
+dolor: "Mis supervisores saben operar pero no saben dirigir gente"
+
+## S · Situación
+quien: 20 supervisores de planta en 3 turnos
+desde: Desde la reestructura de marzo
+
+## P · Problema
+que: Entregas de turno sin acuerdos y conflictos entre supervisores
+intentos: Un curso en línea que nadie terminó
+detonantes: Nuevos mandos, Rotación, Algo inventado
+detonante_principal: Nuevos mandos
+
+## I · Implicación
+costo: Retrabajos en 1 de cada 5 turnos
+impactos: Retrasos operativos, Rotación de personal
+
+## N · Necesidad y beneficio
+cambio: Que cada supervisor cierre su turno con acuerdos escritos
+éxito: Entregas de turno con acuerdos en el 90% de los turnos
+resultados: Líderes con rutina de dirección
+
+## Comité
+decide: Dirección general con RH
+- Laura Méndez | Directora de RH | roles: promotor, evaluador | postura: a favor | laura@ejemplo.mx
+- Jorge Ríos | Director general | roles: comprador económico, autorizador | postura: N/D
+
+## Inversión y tiempo
+inversion: Presupuesto de capacitación del primer trimestre
+monto_neto: $85,000
+cierre_probable: 2027-03-15
+
+## Siguiente paso
+paso: Revisión de propuesta con dirección
+fecha: 2027-02-20
+acordado: sí
+
+## Solución (borrador)
+tipo: a medida
+programa: Proyecto a medida
+territorios: Liderazgo, Comunicación
+etapas: Diagnóstico, Aplicación
+formatos: Taller, Coaching
+modelo: Puntual
+alcance: 4 talleres para 20 supervisores
+promesa: Acuerdos escritos en el 90% de las entregas de turno
+
+## AOS
+encaje: 4 | Planta industrial con mandos nuevos, nuestro cliente ideal
+necesidad: 4 | RH lo reconoce y lo nombró sin que se lo sugiriéramos
+impacto: 3 | Retrabajos en 1 de cada 5 turnos, sin costo en pesos
+compromiso: N/D
+viabilidad: 3
+prioridad: 4 | Quieren arrancar antes de abril
+`;
+t('Minuta: lee el formato, avisa lo que no reconoce y aplica solo lo elegido', () => A.withTestStore(S => {
+  const p = A.minuta.parse(MINUTA_EJ);
+  ok(p.ok, p.errors.join('; ')); eq(p.date, '2027-02-08'); eq(p.need, 'Mandos sin habilidades de liderazgo');
+  eq(p.disc.quien, '20 supervisores de planta en 3 turnos'); eq(p.disc.exito, 'Entregas de turno con acuerdos en el 90% de los turnos'); eq(p.disc.decide, 'Dirección general con RH');
+  eq(p.triggers.join(','), 'Nuevos mandos,Rotación'); ok(p.warnings.some(w => /Algo inventado/.test(w)), 'Avisa lo que no está en catálogo');
+  eq(p.value_net, 85000); eq(p.expected_close, '2027-03-15'); eq(p.next.due, '2027-02-20'); ok(p.next.agreed);
+  eq(p.sol.kind, 'a_medida'); eq(p.sol.formats.join(','), 'Taller,Coaching'); eq(p.people.length, 2);
+  eq(p.people[0].roles.join(','), 'promotor,evaluador'); eq(p.people[0].stance, 'a_favor'); eq(p.people[0].email, 'laura@ejemplo.mx'); eq(p.people[1].roles.join(','), 'comprador,autorizador');
+  eq(Object.keys(p.aos).sort().join(','), 'fit,impact,need,timing', 'Sin evidencia no se puntúa');
+  ok(!A.minuta.parse('hola: mundo').ok, 'Sin formato no se importa');
+  const o = mkOpp(S, { stage: 's03', value_net: null, expected_close: null });
+  const rows = A.minuta.plan(o, p, S.model());
+  ok(rows.some(r => r.k === 'disc.que') && rows.some(r => r.k === 'person:1') && rows.some(r => r.k === 'aos.fit'));
+  const keys = rows.map(r => r.k).filter(k => k !== 'value_net');
+  const r = A.ops.applyMinuta(o.id, p, keys);
+  ok(r.ok); const o2 = S.get('opportunities', o.id);
+  eq(o2.discovery.costo, 'Retrabajos en 1 de cada 5 turnos'); eq(o2.problem, 'Mis supervisores saben operar pero no saben dirigir gente');
+  eq(o2.value_net, null, 'Lo que se desmarca no se aplica'); eq(o2.expected_close, '2027-03-15'); eq(o2.next_step_due, '2027-02-20');
+  eq(o2.solution.scope, '4 talleres para 20 supervisores'); eq(o2.impact, 'Retrasos operativos, Rotación de personal');
+  const links = S.all('opp_contacts').filter(l => l.opportunity_id === o.id);
+  ok(links.some(l => (l.roles || []).includes('comprador')), 'Comité con roles');
+  eq(r.gaps.sort().join(','), 'commitment,viability', 'Pregunta solo lo que faltó');
+  ok(S.all('activities').some(a => a.opportunity_id === o.id && a.source === 'minuta'), 'Registra la sesión');
+  const again = A.ops.applyMinuta(o.id, p, A.minuta.plan(S.get('opportunities', o.id), p, S.model()).map(x => x.k).filter(k => k.startsWith('person')));
+  eq(S.all('opp_contacts').filter(l => l.opportunity_id === o.id).length, links.length, 'Reimportar no duplica el comité'); ok(again.ok);
 }));
 t('CX: sin respuestas N/D; índice = (media−1)/4×100', () => {
   const r0 = A.calc.cx([{ invited_at: '2027-01-01' }]);

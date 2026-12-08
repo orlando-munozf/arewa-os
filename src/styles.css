@@ -641,3 +641,11 @@ pre.code{background:var(--paper);border:1px solid var(--line);border-radius:10px
 .fc-gap{color:var(--warn-ink);font-weight:600;margin-left:4px}
 .fc-gap.ok{color:var(--ok-ink);display:inline-flex;align-items:center;gap:3px} .fc-gap svg{width:13px;height:13px}
 @media (max-width:760px){.fcs{grid-template-columns:1fr}}
+/* minuta de descubrimiento: revisión campo por campo */
+.mn-g{margin-bottom:14px}
+.mn-g h4{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 6px}
+.mn-r{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px;background:var(--card);cursor:pointer}
+.mn-r input{margin-top:3px;flex:none}
+.mn-l{display:flex;flex-direction:column;gap:1px;min-width:0}
+.mn-from{font-size:12px;color:var(--muted);text-decoration:line-through}
+.mn-to{font-size:13px;color:var(--ink);white-space:pre-wrap}

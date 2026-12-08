@@ -196,6 +196,93 @@ t('Cuentas históricas: fuera de los selectores; una oportunidad nueva la reacti
   ok(!live.includes(h.id) && live.includes(v.id)); ok(A.liveAccounts(S.model().accounts, h.id).some(a => a.id === h.id), 'La ya elegida se conserva');
   ok(A.calc.matchAccounts('Garasnacks', S.model().accounts)[0].historic);
 }));
+const MINUTA_EJ = `# Minuta de descubrimiento
+formato: minuta-v1
+fecha: 2027-02-08
+cuenta: Grupo Ejemplo
+oportunidad: Liderazgo de supervisores
+linea: Arewá corporativo
+necesidad: Mandos sin habilidades de liderazgo
+dolor: "Mis supervisores saben operar pero no saben dirigir gente"
+
+## S · Situación
+quien: 20 supervisores de planta en 3 turnos
+desde: Desde la reestructura de marzo
+
+## P · Problema
+que: Entregas de turno sin acuerdos y conflictos entre supervisores
+intentos: Un curso en línea que nadie terminó
+detonantes: Nuevos mandos, Rotación, Algo inventado
+detonante_principal: Nuevos mandos
+
+## I · Implicación
+costo: Retrabajos en 1 de cada 5 turnos
+impactos: Retrasos operativos, Rotación de personal
+
+## N · Necesidad y beneficio
+cambio: Que cada supervisor cierre su turno con acuerdos escritos
+éxito: Entregas de turno con acuerdos en el 90% de los turnos
+resultados: Líderes con rutina de dirección
+
+## Comité
+decide: Dirección general con RH
+- Laura Méndez | Directora de RH | roles: promotor, evaluador | postura: a favor | laura@ejemplo.mx
+- Jorge Ríos | Director general | roles: comprador económico, autorizador | postura: N/D
+
+## Inversión y tiempo
+inversion: Presupuesto de capacitación del primer trimestre
+monto_neto: $85,000
+cierre_probable: 2027-03-15
+
+## Siguiente paso
+paso: Revisión de propuesta con dirección
+fecha: 2027-02-20
+acordado: sí
+
+## Solución (borrador)
+tipo: a medida
+programa: Proyecto a medida
+territorios: Liderazgo, Comunicación
+etapas: Diagnóstico, Aplicación
+formatos: Taller, Coaching
+modelo: Puntual
+alcance: 4 talleres para 20 supervisores
+promesa: Acuerdos escritos en el 90% de las entregas de turno
+
+## AOS
+encaje: 4 | Planta industrial con mandos nuevos, nuestro cliente ideal
+necesidad: 4 | RH lo reconoce y lo nombró sin que se lo sugiriéramos
+impacto: 3 | Retrabajos en 1 de cada 5 turnos, sin costo en pesos
+compromiso: N/D
+viabilidad: 3
+prioridad: 4 | Quieren arrancar antes de abril
+`;
+t('Minuta: lee el formato, avisa lo que no reconoce y aplica solo lo elegido', () => A.withTestStore(S => {
+  const p = A.minuta.parse(MINUTA_EJ);
+  ok(p.ok, p.errors.join('; ')); eq(p.date, '2027-02-08'); eq(p.need, 'Mandos sin habilidades de liderazgo');
+  eq(p.disc.quien, '20 supervisores de planta en 3 turnos'); eq(p.disc.exito, 'Entregas de turno con acuerdos en el 90% de los turnos'); eq(p.disc.decide, 'Dirección general con RH');
+  eq(p.triggers.join(','), 'Nuevos mandos,Rotación'); ok(p.warnings.some(w => /Algo inventado/.test(w)), 'Avisa lo que no está en catálogo');
+  eq(p.value_net, 85000); eq(p.expected_close, '2027-03-15'); eq(p.next.due, '2027-02-20'); ok(p.next.agreed);
+  eq(p.sol.kind, 'a_medida'); eq(p.sol.formats.join(','), 'Taller,Coaching'); eq(p.people.length, 2);
+  eq(p.people[0].roles.join(','), 'promotor,evaluador'); eq(p.people[0].stance, 'a_favor'); eq(p.people[0].email, 'laura@ejemplo.mx'); eq(p.people[1].roles.join(','), 'comprador,autorizador');
+  eq(Object.keys(p.aos).sort().join(','), 'fit,impact,need,timing', 'Sin evidencia no se puntúa');
+  ok(!A.minuta.parse('hola: mundo').ok, 'Sin formato no se importa');
+  const o = mkOpp(S, { stage: 's03', value_net: null, expected_close: null });
+  const rows = A.minuta.plan(o, p, S.model());
+  ok(rows.some(r => r.k === 'disc.que') && rows.some(r => r.k === 'person:1') && rows.some(r => r.k === 'aos.fit'));
+  const keys = rows.map(r => r.k).filter(k => k !== 'value_net');
+  const r = A.ops.applyMinuta(o.id, p, keys);
+  ok(r.ok); const o2 = S.get('opportunities', o.id);
+  eq(o2.discovery.costo, 'Retrabajos en 1 de cada 5 turnos'); eq(o2.problem, 'Mis supervisores saben operar pero no saben dirigir gente');
+  eq(o2.value_net, null, 'Lo que se desmarca no se aplica'); eq(o2.expected_close, '2027-03-15'); eq(o2.next_step_due, '2027-02-20');
+  eq(o2.solution.scope, '4 talleres para 20 supervisores'); eq(o2.impact, 'Retrasos operativos, Rotación de personal');
+  const links = S.all('opp_contacts').filter(l => l.opportunity_id === o.id);
+  ok(links.some(l => (l.roles || []).includes('comprador')), 'Comité con roles');
+  eq(r.gaps.sort().join(','), 'commitment,viability', 'Pregunta solo lo que faltó');
+  ok(S.all('activities').some(a => a.opportunity_id === o.id && a.source === 'minuta'), 'Registra la sesión');
+  const again = A.ops.applyMinuta(o.id, p, A.minuta.plan(S.get('opportunities', o.id), p, S.model()).map(x => x.k).filter(k => k.startsWith('person')));
+  eq(S.all('opp_contacts').filter(l => l.opportunity_id === o.id).length, links.length, 'Reimportar no duplica el comité'); ok(again.ok);
+}));
 t('CX: sin respuestas N/D; índice = (media−1)/4×100', () => {
   const r0 = A.calc.cx([{ invited_at: '2027-01-01' }]);
   eq(r0.index, null); eq(r0.n, 0); eq(r0.responseRate, 0);
