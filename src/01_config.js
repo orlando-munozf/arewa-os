@@ -138,6 +138,8 @@ A.DEFAULT_CONFIG = {
   cadence: { metaAdsHours: 2, directBizDays: 1, proposalMin: 3, proposalMax: 5, stallDays: 14, stageStallDays: 30, nurturing: [30, 60, 90], soonDays: 2 },
   businessHours: { start: 9, end: 18, days: [1, 2, 3, 4, 5] },
   cxMinN: 5,
+  /* encuesta de experiencia con link por contacto: {nombre}, {proyecto} y {link} se reemplazan al enviar */
+  cxInvite: { msg: 'Hola {nombre}, gracias por confiar en arewá para {proyecto}. Antes de arrancar, ¿me regalas 2 minutos? Quiero saber cómo viviste el proceso hasta aquí. Tu respuesta me llega directo: {link}', remindDays: 5, expiryDays: 30 },
   vfsVersion: 'vfs-exp-1 (experimental)',
   vfsWeights: { pertinence: 30, compliance: 30, clarity: 25, evidence: 15 },
   vfsWindow: 30,
@@ -278,6 +280,7 @@ A.mergeConfig = function (stored) {
   out.nine = Object.assign(A.clone(A.DEFAULT_CONFIG.nine), stored.nine || {});
   out.businessHours = Object.assign(A.clone(A.DEFAULT_CONFIG.businessHours), stored.businessHours || {});
   out.cat = Object.assign(A.clone(A.DEFAULT_CONFIG.cat), stored.cat || {});
+  out.cxInvite = Object.assign(A.clone(A.DEFAULT_CONFIG.cxInvite), stored.cxInvite || {});
   out.cat.needs = Object.assign(A.clone(A.DEFAULT_CONFIG.cat.needs), (stored.cat || {}).needs || {});
   out.fin = Object.assign(A.clone(A.DEFAULT_CONFIG.fin), stored.fin || {});
   out.aosGates = Object.assign(A.clone(A.DEFAULT_CONFIG.aosGates), stored.aosGates || {});

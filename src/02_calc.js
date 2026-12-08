@@ -436,7 +436,7 @@ A.buildModel = function (data, cfg, today) {
   const M = { cfg, today, _data: data };
   M.accounts = arr('accounts'); M.contacts = arr('contacts'); M.leads = arr('leads'); M.opps = arr('opportunities');
   M.acts = arr('activities'); M.tasks = arr('tasks'); M.links = arr('opp_contacts'); M.hist = arr('stage_history');
-  M.assess = arr('score_assessments'); M.props = arr('proposals'); M.cxfb = arr('cx_feedback'); M.frictions = arr('frictions');
+  M.assess = arr('score_assessments'); M.props = arr('proposals'); M.cxfb = arr('cx_feedback'); M.cxInvites = arr('cx_invites'); M.frictions = arr('frictions');
   M.campaigns = arr('campaigns'); M.spend = arr('ad_spend'); M.contracts = arr('contracts'); M.targets = arr('targets');
   M.batches = arr('import_batches'); M.srcRecords = arr('source_records'); M.fups = arr('followup_assessments');
   const by = (xs, k) => A.groupBy(xs.filter(x => x[k]), x => x[k]);
@@ -540,6 +540,9 @@ C.alerts = function (M) {
     const s = C.leadSla(l, M.cfg);
     if (!s.done && s.late) out.push({ sev: s.meta ? 'critico' : 'vigilar', lead: l.id, t: `Lead ${s.meta ? 'de Meta Ads ' : ''}sin respuesta`, d: `${l.contact_name || l.company || 'Lead'} · ${A.fmtNum(s.hours, 1)} h hábiles`, act: 'Dar primera respuesta humana' });
   }
+  const rem = (M.cfg.cxInvite && M.cfg.cxInvite.remindDays) || 5;
+  for (const inv of (M.cxInvites || []).filter(x => x.sent_at && !x.answered_at && !x.reminded_at && x.expires_at >= t && A.diffDays(t, x.sent_at) >= rem)) out.push({ sev: 'aviso', id: inv.opportunity_id, t: 'Recordar encuesta', d: `${inv.first_name} · ${inv.project_label} · enviada ${A.fmtDate(inv.sent_at)}`, act: 'Manda un recordatorio, una sola vez (Experiencia › Encuesta)' });
+  for (const f of M.cxfb.filter(f => f.source === 'encuesta' && f.responded_at && !f.low_reviewed_at && [...A.CX_ATTRS.map(x => f[x.k]), f.csat].some(v => v !== null && v !== undefined && +v <= 2))) out.push({ sev: 'critico', id: f.opportunity_id, t: 'Respuesta baja en la encuesta', d: `${(M.ctById[f.contact_id] || {}).name || 'Contacto'} · ${(M.oppById[f.opportunity_id] || {}).name || ''}`, act: 'Llama antes del arranque y registra qué hiciste' });
   for (const f of M.frictions.filter(f => !f.resolved)) out.push({ sev: 'vigilar', id: f.opportunity_id, t: 'Fricción de experiencia sin resolver', d: f.kind + (f.text ? ' · ' + f.text : ''), act: 'Registrar recuperación' });
   const order = { critico: 0, vigilar: 1, aviso: 2 };
   return out.sort((a, b) => order[a.sev] - order[b.sev]);

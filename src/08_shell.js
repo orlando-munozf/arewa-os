@@ -28,6 +28,7 @@ A._render = function () {
   const ae = document.activeElement, focusId = ae && ae.id, sel = ae && ae.selectionStart;
   if (!root.querySelector('.app')) root.innerHTML = `<div class="topbar"><button class="btn icon sm" data-act="menu" aria-label="Abrir menú">${I('menu')}</button><img src="logo.png" alt="arewá"><span class="sp"></span><a class="btn icon sm bell" id="tb-bell" href="#alertas" aria-label="Alertas"></a><span class="chip ${A.S.env === 'demo' ? 'info' : 'dark'}" id="tb-env"></span></div><div class="app"><nav class="side" id="side" aria-label="Navegación principal"></nav><main class="main" id="main" tabindex="-1"></main></div><nav class="bnav" id="bnav" aria-label="Navegación inferior"></nav>`;
   const r = A.routeOf(); A.cur = r;
+  if (A.cxSync) A.cxSync().then(x => { if (x && x.n) U.toast(`Llegaron ${x.n} respuesta(s) de la encuesta`); }).catch(() => {});
   const M = A.S.model();
   try { A.alertCount = A.alertsVisible ? A.alertsVisible(M, false).length : 0; } catch (x) { console.error(x); A.alertCount = 0; }
   document.getElementById('side').innerHTML = A.sidebar(M, r);

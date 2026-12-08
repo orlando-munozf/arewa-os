@@ -47,7 +47,9 @@ A.settings = {
     return `<form class="card" data-form="cfgCad"><div class="errs" hidden></div><div class="card-h"><h2>Cadencias, umbrales y VFS</h2><span class="small muted">propuestas, no políticas aprobadas</span></div><div class="fgrid">
       ${f('Meta Ads: primera respuesta (h hábiles)', 'metaAdsHours', c.cadence.metaAdsHours, { type: 'number', min: 0, step: '0.5' })}${f('Directo o referido (días hábiles)', 'directBizDays', c.cadence.directBizDays, { type: 'number', min: 0 })}
       ${f('Seguimiento de propuesta: mínimo (días hábiles)', 'proposalMin', c.cadence.proposalMin, { type: 'number', min: 0 })}${f('Seguimiento de propuesta: máximo', 'proposalMax', c.cadence.proposalMax, { type: 'number', min: 0 })}
-      ${f('Alerta sin actividad significativa (días)', 'stallDays', c.cadence.stallDays, { type: 'number', min: 1 })}${f('Muestra mínima para radar CX', 'cxMinN', c.cxMinN, { type: 'number', min: 1 })}
+      ${f('Alerta sin actividad significativa (días)', 'stallDays', c.cadence.stallDays, { type: 'number', min: 1 })}${f('Estancada: días en la misma etapa', 'stageStallDays', c.cadence.stageStallDays || 30, { type: 'number', min: 1 })}
+      ${f('Encuesta: recordar tras (días)', 'cxRemind', c.cxInvite.remindDays, { type: 'number', min: 1 })}${f('Encuesta: el link vence en (días)', 'cxExpiry', c.cxInvite.expiryDays, { type: 'number', min: 1, max: 30 })}
+      ${f('Mensaje de la encuesta', 'cxMsg', c.cxInvite.msg, { type: 'textarea', full: true, hint: 'Usa {nombre}, {proyecto} y {link}; se reemplazan al enviar.' })}${f('Muestra mínima para radar CX', 'cxMinN', c.cxMinN, { type: 'number', min: 1 })}
       ${f('9-box: AOS bajo <', 'aosLow', c.nine.aosLow, { type: 'number' })}${f('9-box: AOS alto ≥', 'aosHigh', c.nine.aosHigh, { type: 'number' })}
       ${f('9-box: prob. baja <', 'pLow', c.nine.pLow, { type: 'number', step: '0.01' })}${f('9-box: prob. alta ≥', 'pHigh', c.nine.pHigh, { type: 'number', step: '0.01' })}
       ${f('VFS · pertinencia', 'vp', c.vfsWeights.pertinence, { type: 'number' })}${f('VFS · cumplimiento', 'vc', c.vfsWeights.compliance, { type: 'number' })}${f('VFS · claridad', 'vl', c.vfsWeights.clarity, { type: 'number' })}${f('VFS · evidencia', 've', c.vfsWeights.evidence, { type: 'number' })}
@@ -174,10 +176,11 @@ A.forms.cfgAos = v => {
   return { ok: true, toast: 'Pesos AOS guardados' };
 };
 A.forms.cfgCad = v => {
+  if (!/\{link\}/.test(v.cxMsg || '')) return { ok: false, errors: ['El mensaje de la encuesta debe incluir {link}.'] };
   const vw = { pertinence: v.vp, compliance: v.vc, clarity: v.vl, evidence: v.ve };
   if (Math.abs(A.sum(Object.values(vw)) - 100) > 1e-9) return { ok: false, errors: ['Los pesos VFS deben sumar 100.'] };
   if (!(v.aosLow < v.aosHigh) || !(v.pLow < v.pHigh)) return { ok: false, errors: ['Límites del 9-box inválidos.'] };
-  saveCfg({ cadence: Object.assign({}, A.S.cfg.cadence, { metaAdsHours: v.metaAdsHours, directBizDays: v.directBizDays, proposalMin: v.proposalMin, proposalMax: v.proposalMax, stallDays: v.stallDays }), cxMinN: v.cxMinN, nine: { aosLow: v.aosLow, aosHigh: v.aosHigh, pLow: v.pLow, pHigh: v.pHigh }, vfsWeights: vw, vfsWindow: v.vfsWindow, vfsVersion: v.vfsVersion }, 'cadencias y umbrales');
+  saveCfg({ cadence: Object.assign({}, A.S.cfg.cadence, { metaAdsHours: v.metaAdsHours, directBizDays: v.directBizDays, proposalMin: v.proposalMin, proposalMax: v.proposalMax, stallDays: v.stallDays, stageStallDays: v.stageStallDays }), cxInvite: { msg: v.cxMsg, remindDays: v.cxRemind, expiryDays: Math.min(30, v.cxExpiry || 30) }, cxMinN: v.cxMinN, nine: { aosLow: v.aosLow, aosHigh: v.aosHigh, pLow: v.pLow, pHigh: v.pHigh }, vfsWeights: vw, vfsWindow: v.vfsWindow, vfsVersion: v.vfsVersion }, 'cadencias y umbrales');
   return { ok: true, toast: 'Guardado' };
 };
 A.forms.cfgGates = v => {

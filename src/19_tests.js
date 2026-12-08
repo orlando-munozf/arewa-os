@@ -283,6 +283,28 @@ t('Minuta: lee el formato, avisa lo que no reconoce y aplica solo lo elegido', (
   const again = A.ops.applyMinuta(o.id, p, A.minuta.plan(S.get('opportunities', o.id), p, S.model()).map(x => x.k).filter(k => k.startsWith('person')));
   eq(S.all('opp_contacts').filter(l => l.opportunity_id === o.id).length, links.length, 'Reimportar no duplica el comité'); ok(again.ok);
 }));
+t('Encuesta con link: un código por contacto, enviar, recordar y recibir la respuesta', () => A.withTestStore(S => {
+  const o = mkOpp(S, { stage: 'won' });
+  const c = A.ops.saveContact({ name: 'Laura Méndez', account_id: o.account_id, phone: '614 000 0000' });
+  S.put('cx_feedback', { opportunity_id: o.id, moment: 'cierre_ganado', invited_at: '2027-02-01' });
+  const r = A.ops.cxInvite(o.id, c.id); ok(r.ok);
+  ok(/^[A-HJ-NP-Z2-9]{8}$/.test(r.invite.code), 'Código válido para la base'); eq(r.invite.first_name, 'Laura'); eq(r.invite.expires_at, '2027-03-12');
+  eq(A.ops.cxInvite(o.id, c.id).invite.id, r.invite.id, 'No duplica la invitación viva');
+  ok(/Hola Laura/.test(A.cxMessage(r.invite, S.cfg)) && A.cxMessage(r.invite, S.cfg).includes('/encuesta/?c=' + r.invite.code));
+  A.ops.cxSent(r.invite.id, 'wa');
+  eq(S.all('cx_feedback').filter(f => f.opportunity_id === o.id).length, 1, 'Adopta la invitación que dejó Cerrar ganada');
+  eq(A.cxInviteState(S.get('cx_invites', r.invite.id), '2027-02-10'), 'enviada');
+  S.patch('cx_invites', r.invite.id, { sent_at: '2027-02-03' });
+  ok(A.calc.alerts(S.model()).some(a => a.t === 'Recordar encuesta'), 'Recordar a los 5 días');
+  A.ops.cxSent(r.invite.id, 'wa'); ok(!A.calc.alerts(S.model()).some(a => a.t === 'Recordar encuesta'), 'Un solo recordatorio');
+  const g = A.ops.cxIngest([{ code: r.invite.code, used_at: '2027-02-09T18:00:00Z', response: { understood: 5, pertinent: 2, clear: 4, csat: 4, comment: 'Faltó claridad en precios', hack: 9 } }]);
+  eq(g.done.length, 1); eq(g.low.length, 1);
+  const fb = S.all('cx_feedback').find(f => f.invite_id === r.invite.id);
+  eq(fb.pertinent, 2); eq(fb.easy, null, 'Sin respuesta = N/D'); eq(fb.responded_at, '2027-02-09'); eq(fb.comment, 'Faltó claridad en precios'); eq(fb.contact_id, c.id);
+  ok(A.calc.alerts(S.model()).some(a => a.t === 'Respuesta baja en la encuesta'), 'Avisa la calificación baja');
+  A.ops.cxReviewed(fb.id, 'Llamé y aclaramos'); ok(!A.calc.alerts(S.model()).some(a => a.t === 'Respuesta baja en la encuesta'));
+  eq(A.ops.cxIngest([{ code: r.invite.code, response: { understood: 1 } }]).low.length, 0, 'Una respuesta por código');
+}));
 t('CX: sin respuestas N/D; índice = (media−1)/4×100', () => {
   const r0 = A.calc.cx([{ invited_at: '2027-01-01' }]);
   eq(r0.index, null); eq(r0.n, 0); eq(r0.responseRate, 0);

@@ -669,6 +669,9 @@ pre.code{background:var(--paper);border:1px solid var(--line);border-radius:10px
 .mn-l{display:flex;flex-direction:column;gap:1px;min-width:0}
 .mn-from{font-size:12px;color:var(--muted);text-decoration:line-through}
 .mn-to{font-size:13px;color:var(--ink);white-space:pre-wrap}
+/* encuesta de experiencia: renglón por contacto */
+.cxi{flex-wrap:wrap}
+.cxi-b{display:flex;gap:6px;flex-wrap:wrap}
 
 </style>
 </head>
@@ -1419,6 +1422,8 @@ A.DEFAULT_CONFIG = {
   cadence: { metaAdsHours: 2, directBizDays: 1, proposalMin: 3, proposalMax: 5, stallDays: 14, stageStallDays: 30, nurturing: [30, 60, 90], soonDays: 2 },
   businessHours: { start: 9, end: 18, days: [1, 2, 3, 4, 5] },
   cxMinN: 5,
+  /* encuesta de experiencia con link por contacto: {nombre}, {proyecto} y {link} se reemplazan al enviar */
+  cxInvite: { msg: 'Hola {nombre}, gracias por confiar en arewá para {proyecto}. Antes de arrancar, ¿me regalas 2 minutos? Quiero saber cómo viviste el proceso hasta aquí. Tu respuesta me llega directo: {link}', remindDays: 5, expiryDays: 30 },
   vfsVersion: 'vfs-exp-1 (experimental)',
   vfsWeights: { pertinence: 30, compliance: 30, clarity: 25, evidence: 15 },
   vfsWindow: 30,
@@ -1559,6 +1564,7 @@ A.mergeConfig = function (stored) {
   out.nine = Object.assign(A.clone(A.DEFAULT_CONFIG.nine), stored.nine || {});
   out.businessHours = Object.assign(A.clone(A.DEFAULT_CONFIG.businessHours), stored.businessHours || {});
   out.cat = Object.assign(A.clone(A.DEFAULT_CONFIG.cat), stored.cat || {});
+  out.cxInvite = Object.assign(A.clone(A.DEFAULT_CONFIG.cxInvite), stored.cxInvite || {});
   out.cat.needs = Object.assign(A.clone(A.DEFAULT_CONFIG.cat.needs), (stored.cat || {}).needs || {});
   out.fin = Object.assign(A.clone(A.DEFAULT_CONFIG.fin), stored.fin || {});
   out.aosGates = Object.assign(A.clone(A.DEFAULT_CONFIG.aosGates), stored.aosGates || {});
@@ -2008,7 +2014,7 @@ A.buildModel = function (data, cfg, today) {
   const M = { cfg, today, _data: data };
   M.accounts = arr('accounts'); M.contacts = arr('contacts'); M.leads = arr('leads'); M.opps = arr('opportunities');
   M.acts = arr('activities'); M.tasks = arr('tasks'); M.links = arr('opp_contacts'); M.hist = arr('stage_history');
-  M.assess = arr('score_assessments'); M.props = arr('proposals'); M.cxfb = arr('cx_feedback'); M.frictions = arr('frictions');
+  M.assess = arr('score_assessments'); M.props = arr('proposals'); M.cxfb = arr('cx_feedback'); M.cxInvites = arr('cx_invites'); M.frictions = arr('frictions');
   M.campaigns = arr('campaigns'); M.spend = arr('ad_spend'); M.contracts = arr('contracts'); M.targets = arr('targets');
   M.batches = arr('import_batches'); M.srcRecords = arr('source_records'); M.fups = arr('followup_assessments');
   const by = (xs, k) => A.groupBy(xs.filter(x => x[k]), x => x[k]);
@@ -2112,6 +2118,9 @@ C.alerts = function (M) {
     const s = C.leadSla(l, M.cfg);
     if (!s.done && s.late) out.push({ sev: s.meta ? 'critico' : 'vigilar', lead: l.id, t: `Lead ${s.meta ? 'de Meta Ads ' : ''}sin respuesta`, d: `${l.contact_name || l.company || 'Lead'} · ${A.fmtNum(s.hours, 1)} h hábiles`, act: 'Dar primera respuesta humana' });
   }
+  const rem = (M.cfg.cxInvite && M.cfg.cxInvite.remindDays) || 5;
+  for (const inv of (M.cxInvites || []).filter(x => x.sent_at && !x.answered_at && !x.reminded_at && x.expires_at >= t && A.diffDays(t, x.sent_at) >= rem)) out.push({ sev: 'aviso', id: inv.opportunity_id, t: 'Recordar encuesta', d: `${inv.first_name} · ${inv.project_label} · enviada ${A.fmtDate(inv.sent_at)}`, act: 'Manda un recordatorio, una sola vez (Experiencia › Encuesta)' });
+  for (const f of M.cxfb.filter(f => f.source === 'encuesta' && f.responded_at && !f.low_reviewed_at && [...A.CX_ATTRS.map(x => f[x.k]), f.csat].some(v => v !== null && v !== undefined && +v <= 2))) out.push({ sev: 'critico', id: f.opportunity_id, t: 'Respuesta baja en la encuesta', d: `${(M.ctById[f.contact_id] || {}).name || 'Contacto'} · ${(M.oppById[f.opportunity_id] || {}).name || ''}`, act: 'Llama antes del arranque y registra qué hiciste' });
   for (const f of M.frictions.filter(f => !f.resolved)) out.push({ sev: 'vigilar', id: f.opportunity_id, t: 'Fricción de experiencia sin resolver', d: f.kind + (f.text ? ' · ' + f.text : ''), act: 'Registrar recuperación' });
   const order = { critico: 0, vigilar: 1, aviso: 2 };
   return out.sort((a, b) => order[a.sev] - order[b.sev]);
@@ -2156,7 +2165,7 @@ C.draft = function (o, M, sug) {
 const A = globalThis.A;
 
 A.COLLS = ['config', 'accounts', 'contacts', 'leads', 'opportunities', 'opp_contacts', 'stage_history', 'score_assessments',
-  'activities', 'tasks', 'proposals', 'cx_feedback', 'frictions', 'campaigns', 'ad_spend', 'contracts', 'targets',
+  'activities', 'tasks', 'proposals', 'cx_feedback', 'cx_invites', 'frictions', 'campaigns', 'ad_spend', 'contracts', 'targets',
   'import_batches', 'source_records', 'followup_assessments', 'audit',
   'invoices', 'payments', 'expenses', 'closes', 'owner_pay', 'cash_accounts'];
 const AUDITED = new Set(['accounts', 'contacts', 'leads', 'opportunities', 'proposals', 'contracts', 'targets', 'config', 'invoices', 'payments', 'expenses', 'closes', 'owner_pay', 'cash_accounts']);
@@ -2864,6 +2873,86 @@ O.applyMinuta = function (oppId, p, keys) {
   const after = O.latestScores(oppId) || {};
   const gaps = A.AOS_FACTORS.filter(f => !after[f.k] || after[f.k].v === null || after[f.k].v === undefined).map(f => f.k);
   return { ok: true, n, gaps };
+};
+})();
+
+/* ===== 03c_cx_invite.js ===== */
+/* Arewá OS · encuesta de experiencia con link por contacto.
+   La app guarda la invitación (cx_invites) y publica solo el código, el nombre de pila y el proyecto en la tabla
+   pública cx_public; el cliente contesta en /encuesta con su código y la respuesta regresa a cx_feedback. */
+(function () {
+const A = globalThis.A;
+const O = A.ops, S = () => A.S;
+const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 símbolos, sin I, O, 0 ni 1 (igual que la regla de la base)
+A.cxCode = () => { const b = new Uint8Array(8); globalThis.crypto.getRandomValues(b); return Array.from(b, x => ABC[x % 32]).join(''); };
+A.firstName = n => (String(n || '').trim().split(/\s+/)[0] || '').slice(0, 60);
+A.cxLink = code => `${(globalThis.location && /^https?:/.test(location.origin) ? location.origin : 'https://os.arewamx.com')}/encuesta/?c=${code}`;
+A.cxMessage = (inv, cfg) => String((cfg.cxInvite || {}).msg || '').replace(/\{nombre\}/g, inv.first_name).replace(/\{proyecto\}/g, inv.project_label).replace(/\{link\}/g, A.cxLink(inv.code));
+/* estado de una invitación: borrador (link creado) → enviada → contestada; o vencida */
+A.cxInviteState = (inv, today) => inv.answered_at ? 'contestada' : inv.expires_at < today ? 'vencida' : inv.sent_at ? 'enviada' : 'lista';
+
+O.cxInvite = function (oppId, contactId) {
+  const M = S().model(), o = M.oppById[oppId], c = M.ctById[contactId];
+  if (!o || !c) return { ok: false, errors: ['Falta la oportunidad o el contacto.'] };
+  if (!A.firstName(c.name)) return { ok: false, errors: ['El contacto no tiene nombre.'] };
+  const t = A.today(), cfg = S().cfg.cxInvite;
+  const live = S().all('cx_invites').find(x => x.opportunity_id === oppId && x.contact_id === contactId && !x.answered_at && x.expires_at >= t);
+  if (live) return { ok: true, invite: live, existing: true };
+  const ct = M.contracts.find(x => x.opportunity_id === oppId);
+  const inv = S().put('cx_invites', { code: A.cxCode(), opportunity_id: oppId, contract_id: ct ? ct.id : null, account_id: o.account_id, contact_id: contactId,
+    first_name: A.firstName(c.name), project_label: String((ct && ct.concept) || o.name || 'tu proyecto').slice(0, 120),
+    expires_at: A.addDays(t, cfg.expiryDays || 30), published: false, sent_at: null, sent_via: null, reminded_at: null, answered_at: null, feedback_id: null }, 'encuesta: link creado');
+  return { ok: true, invite: inv };
+};
+/* al enviarla cuenta como invitada para la tasa de respuesta; adopta la invitación sin contacto que deja «Cerrar ganada» */
+O.cxSent = function (inviteId, via) {
+  const inv = S().get('cx_invites', inviteId); if (!inv) return { ok: false };
+  const t = A.today();
+  if (inv.sent_at) { if (via === 'recordatorio' || inv.sent_at < t) S().patch('cx_invites', inviteId, { reminded_at: t }, 'encuesta: recordatorio'); return { ok: true, reminder: true }; }
+  let fb = inv.feedback_id && S().get('cx_feedback', inv.feedback_id);
+  if (!fb) fb = S().all('cx_feedback').find(f => f.opportunity_id === inv.opportunity_id && f.moment === 'cierre_ganado' && !f.contact_id && !f.invite_id && !f.responded_at) || null;
+  fb = fb ? S().patch('cx_feedback', fb.id, { contact_id: inv.contact_id, invite_id: inv.id, invited_at: fb.invited_at || t, channel: via }, 'encuesta enviada')
+    : S().put('cx_feedback', { opportunity_id: inv.opportunity_id, moment: 'cierre_ganado', invited_at: t, contact_id: inv.contact_id, invite_id: inv.id, channel: via }, 'encuesta enviada');
+  S().patch('cx_invites', inviteId, { sent_at: t, sent_via: via, feedback_id: fb.id }, 'encuesta enviada');
+  return { ok: true };
+};
+/* respuestas que llegan de la tabla pública: {code, used_at, response} */
+O.cxIngest = function (rows) {
+  const done = [], low = [];
+  for (const r of rows || []) {
+    const inv = S().all('cx_invites').find(x => x.code === r.code); if (!inv) continue;
+    if (inv.answered_at) { done.push(r.code); continue; }
+    const res = r.response || {}, ch = { responded_at: String(r.used_at || A.nowISO()).slice(0, 10), source: 'encuesta' };
+    for (const k of [...A.CX_ATTRS.map(x => x.k), 'csat']) { const v = +res[k]; ch[k] = Number.isInteger(v) && v >= 1 && v <= 5 ? v : null; }
+    ch.comment = res.comment ? String(res.comment).slice(0, 600) : null;
+    let fb = inv.feedback_id && S().get('cx_feedback', inv.feedback_id);
+    fb = fb ? S().patch('cx_feedback', fb.id, ch, 'respuesta de encuesta') : S().put('cx_feedback', Object.assign({ opportunity_id: inv.opportunity_id, moment: 'cierre_ganado', invited_at: inv.sent_at || ch.responded_at, contact_id: inv.contact_id, invite_id: inv.id, channel: inv.sent_via || 'link' }, ch), 'respuesta de encuesta');
+    S().patch('cx_invites', inv.id, { answered_at: ch.responded_at, feedback_id: fb.id }, 'encuesta contestada');
+    if ([...A.CX_ATTRS.map(x => ch[x.k]), ch.csat].some(v => v !== null && v <= 2)) low.push(fb.id);
+    done.push(r.code);
+  }
+  return { done, low };
+};
+O.cxReviewed = (fbId, note) => S().patch('cx_feedback', fbId, { low_reviewed_at: A.today(), low_note: note || null }, 'respuesta baja atendida');
+
+/* sincroniza con la tabla pública (solo en la base real): publica códigos nuevos y trae respuestas */
+A.cxSync = async function (force) {
+  const ad = A.S && A.S.adapter; if (!ad || ad.kind !== 'supabase' || !ad.sb) return { ok: false, skipped: true };
+  if (!force && A._cxSyncAt && Date.now() - A._cxSyncAt < 120000) return { ok: true, skipped: true };
+  A._cxSyncAt = Date.now();
+  const pend = S().all('cx_invites').filter(x => !x.published);
+  for (const inv of pend) {
+    const { error } = await ad.sb.from('cx_public').insert({ code: inv.code, organization_id: ad.org, invite_id: inv.id, first_name: inv.first_name, project_label: inv.project_label, expires_at: inv.expires_at + 'T23:59:59-06:00' });
+    if (!error || /duplicate|23505/.test(error.message + error.code)) S().patch('cx_invites', inv.id, { published: true }, 'encuesta publicada');
+    else return { ok: false, error: error.message };
+  }
+  const { data, error } = await ad.sb.from('cx_public').select('code,used_at,response').eq('organization_id', ad.org).not('used_at', 'is', null).is('imported_at', null);
+  if (error) return { ok: false, error: error.message };
+  if (!data || !data.length) return { ok: true, n: 0 };
+  const r = O.cxIngest(data);
+  for (const code of r.done) await ad.sb.from('cx_public').update({ imported_at: new Date().toISOString() }).eq('code', code);
+  if (r.done.length) A.render && A.render();
+  return { ok: true, n: r.done.length, low: r.low.length };
 };
 })();
 
@@ -4184,6 +4273,7 @@ A._render = function () {
   const ae = document.activeElement, focusId = ae && ae.id, sel = ae && ae.selectionStart;
   if (!root.querySelector('.app')) root.innerHTML = `<div class="topbar"><button class="btn icon sm" data-act="menu" aria-label="Abrir menú">${I('menu')}</button><img src="logo.png" alt="arewá"><span class="sp"></span><a class="btn icon sm bell" id="tb-bell" href="#alertas" aria-label="Alertas"></a><span class="chip ${A.S.env === 'demo' ? 'info' : 'dark'}" id="tb-env"></span></div><div class="app"><nav class="side" id="side" aria-label="Navegación principal"></nav><main class="main" id="main" tabindex="-1"></main></div><nav class="bnav" id="bnav" aria-label="Navegación inferior"></nav>`;
   const r = A.routeOf(); A.cur = r;
+  if (A.cxSync) A.cxSync().then(x => { if (x && x.n) U.toast(`Llegaron ${x.n} respuesta(s) de la encuesta`); }).catch(() => {});
   const M = A.S.model();
   try { A.alertCount = A.alertsVisible ? A.alertsVisible(M, false).length : 0; } catch (x) { console.error(x); A.alertCount = 0; }
   document.getElementById('side').innerHTML = A.sidebar(M, r);
@@ -5512,8 +5602,8 @@ A.oppTabs = {
     const fb = M.cxByOpp[o.id] || []; const fr = M.frictions.filter(x => x.opportunity_id === o.id);
     const cm = o.cx_moments || {};
     return `<div class="grid g2"><div class="card"><div class="card-h"><h2>${I('star')}Momentos de verdad</h2></div><p class="small muted" style="margin-bottom:10px">La experiencia del comprador no depende de que compre.</p><div class="checklist">${A.CX_MOMENTS.map(m => `<div><button class="mx ${cm[m.k] ? 'on' : ''}" data-act="cxMoment" data-opp="${e(o.id)}" data-k="${m.k}" aria-pressed="${!!cm[m.k]}" aria-label="${e(m.name)}">${cm[m.k] ? I('check') : ''}</button><span>${e(m.name)} <span class="muted small">· ${m.stage === 'won' ? 'handoff' : A.stageById(m.stage).short}</span></span></div>`).join('')}</div></div>
-      <div class="grid" style="align-content:start"><div class="card"><div class="card-h"><h3>Encuestas</h3><button class="btn sm" data-act="cxSurvey" data-opp="${e(o.id)}" data-moment="${o.stage === 'lost' ? 'cierre_perdido' : o.stage === 'won' ? 'cierre_ganado' : 'propuesta'}">${I('plus')}Registrar</button></div>
-        ${fb.length ? fb.map(x => { const vals = A.CX_ATTRS.map(a => x[a.k]).filter(v => v); return `<div class="li"><div class="bd"><b>${e(x.moment.replace('_', ' '))}</b><span class="small muted">Invitada ${e(A.fmtDate(x.invited_at))} · ${x.responded_at ? 'respondida ' + e(A.fmtDate(x.responded_at)) : 'sin respuesta (N/D)'}</span>${vals.length ? `<span class="small">${A.CX_ATTRS.map(a => `${a.short}: ${x[a.k] || 'N/D'}`).join(' · ')}</span>` : ''}${x.comment ? `<span class="small">«${e(x.comment)}»</span>` : ''}</div><button class="btn sm ghost icon" data-act="cxSurvey" data-id="${e(x.id)}" aria-label="Editar">${I('edit')}</button></div>`; }).join('') : '<p class="small muted">Sin encuestas. Se piden al cierre (ganado o perdido) y tras una propuesta significativa, de forma voluntaria.</p>'}</div>
+      <div class="grid" style="align-content:start">${o.stage === 'won' ? A.cxInviteCard(o, M) : ''}<div class="card"><div class="card-h"><h3>Encuestas</h3><button class="btn sm" data-act="cxSurvey" data-opp="${e(o.id)}" data-moment="${o.stage === 'lost' ? 'cierre_perdido' : o.stage === 'won' ? 'cierre_ganado' : 'propuesta'}">${I('plus')}Registrar</button></div>
+        ${fb.length ? fb.map(x => { const vals = A.CX_ATTRS.map(a => x[a.k]).filter(v => v); return `<div class="li"><div class="bd"><b>${e(x.moment.replace('_', ' '))}${x.contact_id && M.ctById[x.contact_id] ? ' · ' + e(M.ctById[x.contact_id].name) : ''}</b>${x.source === 'encuesta' && x.responded_at && !x.low_reviewed_at && [...A.CX_ATTRS.map(a => x[a.k]), x.csat].some(v => v && +v <= 2) ? `<button class="btn sm" style="align-self:flex-start;margin:4px 0" data-act="cxReviewed" data-id="${e(x.id)}">Marcar atendida</button>` : ''}${x.low_note ? `<span class="small">Atendida: ${e(x.low_note)}</span>` : ''}<span class="small muted">Invitada ${e(A.fmtDate(x.invited_at))} · ${x.responded_at ? 'respondida ' + e(A.fmtDate(x.responded_at)) : 'sin respuesta (N/D)'}</span>${vals.length ? `<span class="small">${A.CX_ATTRS.map(a => `${a.short}: ${x[a.k] || 'N/D'}`).join(' · ')}</span>` : ''}${x.comment ? `<span class="small">«${e(x.comment)}»</span>` : ''}</div><button class="btn sm ghost icon" data-act="cxSurvey" data-id="${e(x.id)}" aria-label="Editar">${I('edit')}</button></div>`; }).join('') : '<p class="small muted">Sin encuestas. Se piden al cierre (ganado o perdido) y tras una propuesta significativa, de forma voluntaria.</p>'}</div>
       <div class="card"><div class="card-h"><h3>Fricciones y recuperación</h3><button class="btn sm" data-act="friction" data-opp="${e(o.id)}">${I('plus')}Registrar</button></div>${fr.length ? fr.map(x => `<div class="li"><div class="bd"><b>${e(x.kind)}</b><span class="small">${e(x.text || '')}</span><span class="small muted">${e(A.fmtDate(x.date))}${x.resolved ? ' · recuperada: ' + e(x.recovery) : ''}</span></div>${x.resolved ? `<span class="chip ok">${I('checkc')}Resuelta</span>` : `<button class="btn sm" data-act="resolveFriction" data-id="${e(x.id)}">Resolver</button>`}</div>`).join('') : '<p class="small muted">Sin fricciones registradas.</p>'}</div></div></div>`;
   },
   cierre(o, M) {
@@ -5624,6 +5714,64 @@ A.minutaAOS = function (oppId, gaps) {
     },
   });
 };
+})();
+
+/* ===== 13c_cx_invite_ui.js ===== */
+/* Arewá OS · encuesta de experiencia: un link por contacto y envío con un clic (WhatsApp, correo o copiar) */
+(function () {
+const A = globalThis.A;
+const e = A.esc, U = A.ui, I = U.i;
+const real = () => A.S && A.S.adapter && A.S.adapter.kind === 'supabase';
+const avg = fb => { const v = [...A.CX_ATTRS.map(x => fb[x.k])].filter(x => x >= 1 && x <= 5); return v.length ? A.mean(v) : null; };
+const phoneWA = p => { const d = String(p || '').replace(/\D/g, ''); return d.length === 10 ? '52' + d : d.length >= 11 ? d : ''; };
+
+A.cxInviteCard = function (o, M, opts) {
+  const today = M.today, invs = (M.cxInvites || []).filter(x => x.opportunity_id === o.id);
+  const linked = (M.linksByOpp[o.id] || []).map(l => ({ c: M.ctById[l.contact_id], l })).filter(x => x.c);
+  const people = linked.length ? linked : M.contacts.filter(c => c.account_id === o.account_id).map(c => ({ c, l: null }));
+  const row = ({ c, l }) => {
+    const inv = invs.filter(x => x.contact_id === c.id).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))[0];
+    const st = inv ? A.cxInviteState(inv, today) : null, fb = inv && inv.feedback_id ? M.cxfb.find(f => f.id === inv.feedback_id) : null;
+    const roles = l && (l.roles || []).length ? l.roles.map(A.roleName).join(', ') : (c.title || '');
+    let state = '', btns = '';
+    if (!inv || st === 'vencida') { state = inv ? 'El link venció sin respuesta' : 'Sin invitar'; btns = `<button class="btn sm" data-act="cxLink" data-opp="${e(o.id)}" data-ct="${e(c.id)}">${I('plus')}Crear link</button>`; }
+    else if (st === 'contestada') { const a = fb ? avg(fb) : null; state = `<span class="chip ok">${I('checkc')}Contestó ${e(A.fmtDate(inv.answered_at))}${a !== null ? ` · promedio ${a.toFixed(1)}` : ''}</span>`; }
+    else {
+      state = st === 'enviada' ? `Enviada ${e(A.fmtDate(inv.sent_at))}${inv.sent_via ? ' por ' + e({ wa: 'WhatsApp', mail: 'correo', copy: 'link copiado' }[inv.sent_via] || inv.sent_via) : ''}${inv.reminded_at ? ` · recordada ${e(A.fmtDate(inv.reminded_at))}` : ''} · vence ${e(A.fmtDate(inv.expires_at))}` : `Link listo · vence ${e(A.fmtDate(inv.expires_at))}`;
+      const pend = !inv.published ? ' disabled title="Publicando el link…"' : '';
+      btns = `<button class="btn sm" data-act="cxSend" data-id="${e(inv.id)}" data-via="wa"${pend}>WhatsApp</button><button class="btn sm" data-act="cxSend" data-id="${e(inv.id)}" data-via="mail"${pend}>Correo</button><button class="btn sm" data-act="cxSend" data-id="${e(inv.id)}" data-via="copy"${pend}>Copiar</button>`;
+    }
+    return `<div class="li cxi"><div class="bd"><b>${e(c.name)}</b><span class="small muted">${e(roles)}${roles ? ' · ' : ''}${state}</span></div><div class="cxi-b">${btns}</div></div>`;
+  };
+  const note = real() ? 'Cada link es para una persona, sirve una vez y vence en 30 días. Tú lo envías; nada sale solo.' : 'En este entorno los links no se pueden contestar: la encuesta funciona en la base real.';
+  return `<div class="card"${opts && opts.flat ? ' style="box-shadow:none"' : ''}><div class="card-h"><h3>${I('star')}Encuesta de experiencia</h3><span class="small muted">no bloquea el arranque</span></div>
+    ${people.length ? `<div class="list">${people.map(row).join('')}</div>` : `<p class="small muted">Agrega a alguien al comité de compra para poder invitarlo.</p>`}
+    <p class="tiny muted" style="margin-top:8px">${note}</p></div>`;
+};
+
+A.act.cxLink = async d => {
+  const r = A.ops.cxInvite(d.opp, d.ct);
+  if (!r.ok) { U.toast((r.errors || ['No se pudo crear el link.'])[0]); return; }
+  A.render();
+  if (real()) { const s = await A.cxSync(true); U.toast(s.ok ? 'Link listo para enviar' : 'El link se creó pero no se pudo publicar: ' + (s.error || 'revisa la conexión')); A.render(); }
+  else U.toast('Link creado (no se puede contestar en este entorno)');
+};
+A.act.cxSend = d => {
+  const M = A.S.model(), inv = A.S.get('cx_invites', d.id); if (!inv) return;
+  if (!inv.published && real()) { U.toast('El link aún no está publicado. Intenta en unos segundos.'); A.cxSync(true).then(() => A.render()); return; }
+  const c = M.ctById[inv.contact_id] || {}, msg = A.cxMessage(inv, M.cfg), enc = encodeURIComponent;
+  if (d.via === 'wa') window.open(`https://wa.me/${phoneWA(c.phone)}?text=${enc(msg)}`, '_blank', 'noopener');
+  else if (d.via === 'mail') location.href = `mailto:${c.email ? enc(c.email) : ''}?subject=${enc('Tu experiencia con arewá')}&body=${enc(msg)}`;
+  else if (navigator.clipboard) navigator.clipboard.writeText(msg).then(() => U.toast('Mensaje con link copiado'), () => U.toast(A.cxLink(inv.code)));
+  const r = A.ops.cxSent(inv.id, d.via);
+  if (r.reminder) U.toast('Recordatorio registrado');
+  A.render();
+};
+A.act.cxReviewed = d => U.modal({
+  title: 'Respuesta baja atendida', sub: 'Registra qué hiciste para que quede en el historial de la cuenta.',
+  body: `<div class="fgrid">${U.f('Qué se hizo', 'note', '', { type: 'textarea', full: true, req: true, ph: 'Llamé, acordamos ajustar…' })}</div>`,
+  onSubmit: v => { if (!String(v.note || '').trim()) return { ok: false, errors: ['Escribe qué se hizo.'] }; A.ops.cxReviewed(d.id, v.note.trim()); return { ok: true, toast: 'Registrado' }; },
+});
 })();
 
 /* ===== 16b_proposal.js ===== */
@@ -6516,6 +6664,7 @@ A.saleDrawer = function (M, fin, id) {
       ${st.billing !== 'efectivo' || invs.length ? `<div><h3>Facturas</h3>${invs.length ? `<div class="list">${invs.map(invRow).join('')}</div>` : '<p class="small muted">Sin facturas todavía.</p>'}</div>` : ''}
       <div><h3>Cobros</h3>${pays.length ? `<div class="list">${pays.map(payRow).join('')}</div>` : '<p class="small muted">Sin cobros todavía.</p>'}</div>
       ${exps.length ? `<div><h3>Costos del proyecto</h3><div class="list">${exps.map(expRow).join('')}</div></div>` : ''}
+      ${!ct.historic && ct.opportunity_id && M.oppById[ct.opportunity_id] ? A.cxInviteCard(M.oppById[ct.opportunity_id], M, { flat: true }) : ''}
       ${ct.historic ? `<p class="tiny muted">Venta importada de la hoja Finanzas Arewá${ct.legacy && ct.legacy.mes ? ` (${e(/^\d+$/.test(String(ct.legacy.mes)) ? A.MESES_L[+ct.legacy.mes - 1] || ct.legacy.mes : ct.legacy.mes)}${ct.legacy.anio ? ' ' + e(ct.legacy.anio) : ''})` : ''}.${hoja ? ' Su factura es estimada: sube el XML para reemplazarla.' : ''}</p>` : ''}
       <div class="dr-del"><button type="button" class="btn sm ghost danger" data-act="delSale" data-id="${e(ct.id)}">${I('trash')}Eliminar venta</button></div>
     </div></aside>`;
@@ -7146,7 +7295,9 @@ A.settings = {
     return `<form class="card" data-form="cfgCad"><div class="errs" hidden></div><div class="card-h"><h2>Cadencias, umbrales y VFS</h2><span class="small muted">propuestas, no políticas aprobadas</span></div><div class="fgrid">
       ${f('Meta Ads: primera respuesta (h hábiles)', 'metaAdsHours', c.cadence.metaAdsHours, { type: 'number', min: 0, step: '0.5' })}${f('Directo o referido (días hábiles)', 'directBizDays', c.cadence.directBizDays, { type: 'number', min: 0 })}
       ${f('Seguimiento de propuesta: mínimo (días hábiles)', 'proposalMin', c.cadence.proposalMin, { type: 'number', min: 0 })}${f('Seguimiento de propuesta: máximo', 'proposalMax', c.cadence.proposalMax, { type: 'number', min: 0 })}
-      ${f('Alerta sin actividad significativa (días)', 'stallDays', c.cadence.stallDays, { type: 'number', min: 1 })}${f('Muestra mínima para radar CX', 'cxMinN', c.cxMinN, { type: 'number', min: 1 })}
+      ${f('Alerta sin actividad significativa (días)', 'stallDays', c.cadence.stallDays, { type: 'number', min: 1 })}${f('Estancada: días en la misma etapa', 'stageStallDays', c.cadence.stageStallDays || 30, { type: 'number', min: 1 })}
+      ${f('Encuesta: recordar tras (días)', 'cxRemind', c.cxInvite.remindDays, { type: 'number', min: 1 })}${f('Encuesta: el link vence en (días)', 'cxExpiry', c.cxInvite.expiryDays, { type: 'number', min: 1, max: 30 })}
+      ${f('Mensaje de la encuesta', 'cxMsg', c.cxInvite.msg, { type: 'textarea', full: true, hint: 'Usa {nombre}, {proyecto} y {link}; se reemplazan al enviar.' })}${f('Muestra mínima para radar CX', 'cxMinN', c.cxMinN, { type: 'number', min: 1 })}
       ${f('9-box: AOS bajo <', 'aosLow', c.nine.aosLow, { type: 'number' })}${f('9-box: AOS alto ≥', 'aosHigh', c.nine.aosHigh, { type: 'number' })}
       ${f('9-box: prob. baja <', 'pLow', c.nine.pLow, { type: 'number', step: '0.01' })}${f('9-box: prob. alta ≥', 'pHigh', c.nine.pHigh, { type: 'number', step: '0.01' })}
       ${f('VFS · pertinencia', 'vp', c.vfsWeights.pertinence, { type: 'number' })}${f('VFS · cumplimiento', 'vc', c.vfsWeights.compliance, { type: 'number' })}${f('VFS · claridad', 'vl', c.vfsWeights.clarity, { type: 'number' })}${f('VFS · evidencia', 've', c.vfsWeights.evidence, { type: 'number' })}
@@ -7273,10 +7424,11 @@ A.forms.cfgAos = v => {
   return { ok: true, toast: 'Pesos AOS guardados' };
 };
 A.forms.cfgCad = v => {
+  if (!/\{link\}/.test(v.cxMsg || '')) return { ok: false, errors: ['El mensaje de la encuesta debe incluir {link}.'] };
   const vw = { pertinence: v.vp, compliance: v.vc, clarity: v.vl, evidence: v.ve };
   if (Math.abs(A.sum(Object.values(vw)) - 100) > 1e-9) return { ok: false, errors: ['Los pesos VFS deben sumar 100.'] };
   if (!(v.aosLow < v.aosHigh) || !(v.pLow < v.pHigh)) return { ok: false, errors: ['Límites del 9-box inválidos.'] };
-  saveCfg({ cadence: Object.assign({}, A.S.cfg.cadence, { metaAdsHours: v.metaAdsHours, directBizDays: v.directBizDays, proposalMin: v.proposalMin, proposalMax: v.proposalMax, stallDays: v.stallDays }), cxMinN: v.cxMinN, nine: { aosLow: v.aosLow, aosHigh: v.aosHigh, pLow: v.pLow, pHigh: v.pHigh }, vfsWeights: vw, vfsWindow: v.vfsWindow, vfsVersion: v.vfsVersion }, 'cadencias y umbrales');
+  saveCfg({ cadence: Object.assign({}, A.S.cfg.cadence, { metaAdsHours: v.metaAdsHours, directBizDays: v.directBizDays, proposalMin: v.proposalMin, proposalMax: v.proposalMax, stallDays: v.stallDays, stageStallDays: v.stageStallDays }), cxInvite: { msg: v.cxMsg, remindDays: v.cxRemind, expiryDays: Math.min(30, v.cxExpiry || 30) }, cxMinN: v.cxMinN, nine: { aosLow: v.aosLow, aosHigh: v.aosHigh, pLow: v.pLow, pHigh: v.pHigh }, vfsWeights: vw, vfsWindow: v.vfsWindow, vfsVersion: v.vfsVersion }, 'cadencias y umbrales');
   return { ok: true, toast: 'Guardado' };
 };
 A.forms.cfgGates = v => {
@@ -8030,6 +8182,28 @@ t('Minuta: lee el formato, avisa lo que no reconoce y aplica solo lo elegido', (
   ok(S.all('activities').some(a => a.opportunity_id === o.id && a.source === 'minuta'), 'Registra la sesión');
   const again = A.ops.applyMinuta(o.id, p, A.minuta.plan(S.get('opportunities', o.id), p, S.model()).map(x => x.k).filter(k => k.startsWith('person')));
   eq(S.all('opp_contacts').filter(l => l.opportunity_id === o.id).length, links.length, 'Reimportar no duplica el comité'); ok(again.ok);
+}));
+t('Encuesta con link: un código por contacto, enviar, recordar y recibir la respuesta', () => A.withTestStore(S => {
+  const o = mkOpp(S, { stage: 'won' });
+  const c = A.ops.saveContact({ name: 'Laura Méndez', account_id: o.account_id, phone: '614 000 0000' });
+  S.put('cx_feedback', { opportunity_id: o.id, moment: 'cierre_ganado', invited_at: '2027-02-01' });
+  const r = A.ops.cxInvite(o.id, c.id); ok(r.ok);
+  ok(/^[A-HJ-NP-Z2-9]{8}$/.test(r.invite.code), 'Código válido para la base'); eq(r.invite.first_name, 'Laura'); eq(r.invite.expires_at, '2027-03-12');
+  eq(A.ops.cxInvite(o.id, c.id).invite.id, r.invite.id, 'No duplica la invitación viva');
+  ok(/Hola Laura/.test(A.cxMessage(r.invite, S.cfg)) && A.cxMessage(r.invite, S.cfg).includes('/encuesta/?c=' + r.invite.code));
+  A.ops.cxSent(r.invite.id, 'wa');
+  eq(S.all('cx_feedback').filter(f => f.opportunity_id === o.id).length, 1, 'Adopta la invitación que dejó Cerrar ganada');
+  eq(A.cxInviteState(S.get('cx_invites', r.invite.id), '2027-02-10'), 'enviada');
+  S.patch('cx_invites', r.invite.id, { sent_at: '2027-02-03' });
+  ok(A.calc.alerts(S.model()).some(a => a.t === 'Recordar encuesta'), 'Recordar a los 5 días');
+  A.ops.cxSent(r.invite.id, 'wa'); ok(!A.calc.alerts(S.model()).some(a => a.t === 'Recordar encuesta'), 'Un solo recordatorio');
+  const g = A.ops.cxIngest([{ code: r.invite.code, used_at: '2027-02-09T18:00:00Z', response: { understood: 5, pertinent: 2, clear: 4, csat: 4, comment: 'Faltó claridad en precios', hack: 9 } }]);
+  eq(g.done.length, 1); eq(g.low.length, 1);
+  const fb = S.all('cx_feedback').find(f => f.invite_id === r.invite.id);
+  eq(fb.pertinent, 2); eq(fb.easy, null, 'Sin respuesta = N/D'); eq(fb.responded_at, '2027-02-09'); eq(fb.comment, 'Faltó claridad en precios'); eq(fb.contact_id, c.id);
+  ok(A.calc.alerts(S.model()).some(a => a.t === 'Respuesta baja en la encuesta'), 'Avisa la calificación baja');
+  A.ops.cxReviewed(fb.id, 'Llamé y aclaramos'); ok(!A.calc.alerts(S.model()).some(a => a.t === 'Respuesta baja en la encuesta'));
+  eq(A.ops.cxIngest([{ code: r.invite.code, response: { understood: 1 } }]).low.length, 0, 'Una respuesta por código');
 }));
 t('CX: sin respuestas N/D; índice = (media−1)/4×100', () => {
   const r0 = A.calc.cx([{ invited_at: '2027-01-01' }]);

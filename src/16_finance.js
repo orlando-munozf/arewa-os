@@ -129,6 +129,7 @@ A.saleDrawer = function (M, fin, id) {
       ${st.billing !== 'efectivo' || invs.length ? `<div><h3>Facturas</h3>${invs.length ? `<div class="list">${invs.map(invRow).join('')}</div>` : '<p class="small muted">Sin facturas todavía.</p>'}</div>` : ''}
       <div><h3>Cobros</h3>${pays.length ? `<div class="list">${pays.map(payRow).join('')}</div>` : '<p class="small muted">Sin cobros todavía.</p>'}</div>
       ${exps.length ? `<div><h3>Costos del proyecto</h3><div class="list">${exps.map(expRow).join('')}</div></div>` : ''}
+      ${!ct.historic && ct.opportunity_id && M.oppById[ct.opportunity_id] ? A.cxInviteCard(M.oppById[ct.opportunity_id], M, { flat: true }) : ''}
       ${ct.historic ? `<p class="tiny muted">Venta importada de la hoja Finanzas Arewá${ct.legacy && ct.legacy.mes ? ` (${e(/^\d+$/.test(String(ct.legacy.mes)) ? A.MESES_L[+ct.legacy.mes - 1] || ct.legacy.mes : ct.legacy.mes)}${ct.legacy.anio ? ' ' + e(ct.legacy.anio) : ''})` : ''}.${hoja ? ' Su factura es estimada: sube el XML para reemplazarla.' : ''}</p>` : ''}
       <div class="dr-del"><button type="button" class="btn sm ghost danger" data-act="delSale" data-id="${e(ct.id)}">${I('trash')}Eliminar venta</button></div>
     </div></aside>`;

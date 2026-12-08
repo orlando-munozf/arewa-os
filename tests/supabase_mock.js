@@ -5,6 +5,7 @@
   const save = () => localStorage.setItem('mockdb', JSON.stringify(st));
   const ORG = 'org-1';
   globalThis.__mock = st;
+  globalThis.__mockAnswer = (code, response) => { const r = (st.pub || {})[code]; if (!r || r.used_at) return false; r.used_at = new Date().toISOString(); r.response = response; save(); return true; };
   const listeners = [];
   const session = () => (st.user || /access_token=/.test(location.hash) ? (st.user = st.user || { email: 'orlando@arewamx.com' }, save(), { user: { id: 'u1', email: 'orlando@arewamx.com' }, access_token: 'x' }) : null);
   const auth = {
@@ -31,6 +32,13 @@
   const key = r => r.organization_id + '|' + r.coll + '|' + r.id;
   function run(q) {
     if (q.table === 'memberships') return { data: st.user ? [{ organization_id: ORG, role: 'owner' }] : [], error: null };
+    if (q.table === 'cx_public') {
+      st.pub = st.pub || {};
+      if (q.op === 'insert') { for (const b of [].concat(q.body)) { if (st.pub[b.code]) return { data: null, error: { message: 'duplicate key', code: '23505' } }; st.pub[b.code] = Object.assign({ used_at: null, response: null, imported_at: null }, b); } save(); return { data: null, error: null }; }
+      const match = r => q.filters.every(([k, v]) => r[k] === v) && (q.nots || []).every(([k]) => r[k] !== null && r[k] !== undefined) && (q.iss || []).every(([k]) => r[k] === null || r[k] === undefined);
+      if (q.op === 'update') { for (const r of Object.values(st.pub).filter(match)) Object.assign(r, q.body); save(); return { data: null, error: null }; }
+      return { data: Object.values(st.pub).filter(match).map(r => ({ code: r.code, used_at: r.used_at, response: r.response })), error: null };
+    }
     if (q.table !== 'crm_docs') return { data: [], error: null };
     if (st.aal !== 'aal2') return q.op === 'select' ? { data: [], error: null } : { data: null, error: { message: 'new row violates row-level security policy' } };
     if (q.op === 'upsert') { for (const b of [].concat(q.body)) st.docs[key(b)] = JSON.parse(JSON.stringify(b)); globalThis.__upserts = (globalThis.__upserts || 0) + 1; save(); return { data: null, error: null }; }
@@ -46,6 +54,10 @@
       eq(k, v) { q.filters.push([k, v]); return b; },
       range(a, z) { q.rng = [a, z]; return b; },
       upsert(body) { q.op = 'upsert'; q.body = body; return b; },
+      insert(body) { q.op = 'insert'; q.body = body; return b; },
+      update(body) { q.op = 'update'; q.body = body; return b; },
+      not(k, op, v) { (q.nots = q.nots || []).push([k, op, v]); return b; },
+      is(k, v) { (q.iss = q.iss || []).push([k, v]); return b; },
       delete() { q.op = 'delete'; return b; },
       then(res, rej) { return new Promise(r => setTimeout(r, 15)).then(() => run(q)).then(res, rej); },
     };

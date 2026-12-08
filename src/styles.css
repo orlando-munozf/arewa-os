@@ -649,3 +649,6 @@ pre.code{background:var(--paper);border:1px solid var(--line);border-radius:10px
 .mn-l{display:flex;flex-direction:column;gap:1px;min-width:0}
 .mn-from{font-size:12px;color:var(--muted);text-decoration:line-through}
 .mn-to{font-size:13px;color:var(--ink);white-space:pre-wrap}
+/* encuesta de experiencia: renglón por contacto */
+.cxi{flex-wrap:wrap}
+.cxi-b{display:flex;gap:6px;flex-wrap:wrap}

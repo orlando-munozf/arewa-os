@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src https://vsijxjztkxnnyobkguya.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Tu experiencia con arewá</title>
+<link rel="icon" href="../assets/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap">
+<style>
+:root{--bg:#F3EFE7;--card:#FFFFFF;--ink:#151412;--ink2:#3A3732;--muted:#5E5A52;--line:#E4DDCF;--black:#111110;--yellow:#FFCF00;--ok-ink:#15803D;--bad-ink:#B42318}
+*{box-sizing:border-box;margin:0}
+body{font-family:Poppins,system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.45;-webkit-font-smoothing:antialiased}
+main{max-width:560px;margin:0 auto;padding:24px 16px 48px}
+.logo{display:block;height:34px;margin:4px 0 22px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px 18px}
+h1{font-size:22px;font-weight:600;letter-spacing:-.02em;line-height:1.2}
+.anchor{font-family:'Instrument Serif',Georgia,serif;font-style:italic;font-size:20px;color:var(--ink2);margin-top:6px}
+.lead{color:var(--muted);font-size:14.5px;margin-top:12px}
+.q{padding:16px 0;border-top:1px solid var(--line)}
+.q:first-of-type{margin-top:18px}
+.q p{font-weight:500;font-size:15.5px}
+.scale{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px}
+.scale button{font:inherit;font-weight:600;font-size:17px;height:46px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+.scale button[aria-checked="true"]{background:var(--black);color:var(--yellow);border-color:var(--black)}
+.scale button:focus-visible,textarea:focus-visible,.send:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+.ends{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:6px}
+textarea{width:100%;font:inherit;font-size:15px;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px;min-height:96px;resize:vertical;color:var(--ink)}
+.count{font-size:12px;color:var(--muted);text-align:right;margin-top:4px}
+.send{display:block;width:100%;margin-top:20px;font:inherit;font-weight:600;font-size:16px;height:52px;border:0;border-radius:14px;background:var(--black);color:var(--yellow);cursor:pointer}
+.send:disabled{opacity:.45;cursor:default}
+.err{color:var(--bad-ink);font-size:14px;margin-top:12px}
+.done{text-align:center;padding:12px 0}
+.done svg{width:44px;height:44px;color:var(--ok-ink);margin-bottom:10px}
+.foot{font-size:12px;color:var(--muted);text-align:center;margin-top:18px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<img class="logo" src="../assets/logo-dark.png" alt="arewá">
+<div class="card" id="box"><p class="lead" id="msg">Cargando…</p></div>
+<p class="foot">Tu respuesta llega solo a arewá. No se publica ni se comparte.</p>
+</main>
+<script>
+(function () {
+  var SUPA = { url: 'https://vsijxjztkxnnyobkguya.supabase.co', key: 'sb_publishable_Yd-xsTO7xppMoyhGgpu8kw_TC20iXfK' };
+  var QS = [
+    ['understood', 'Sentí que entendieron lo que necesitaba.'],
+    ['pertinent', 'La solución que me propusieron tiene sentido para lo que necesitamos.'],
+    ['clear', 'La información que recibí fue clara.'],
+    ['easy', 'El proceso fue fácil.'],
+    ['trust', 'El trato me generó confianza.'],
+  ];
+  var box = document.getElementById('box');
+  var code = String(new URLSearchParams(location.search).get('c') || '').trim().toUpperCase();
+  var ans = {};
+  function el(tag, attrs, text) { var n = document.createElement(tag); for (var k in attrs || {}) n.setAttribute(k, attrs[k]); if (text) n.textContent = text; return n; }
+  function show(title, text, ok) {
+    box.textContent = '';
+    var d = el('div', { class: 'done' });
+    if (ok) d.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg>';
+    d.appendChild(el('h1', {}, title)); d.appendChild(el('p', { class: 'lead' }, text)); box.appendChild(d);
+  }
+  function rpc(fn, body) {
+    return fetch(SUPA.url + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: SUPA.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); });
+  }
+  function scale(k, low, high) {
+    var w = el('div'), s = el('div', { class: 'scale', role: 'radiogroup' });
+    [1, 2, 3, 4, 5].forEach(function (n) {
+      var b = el('button', { type: 'button', role: 'radio', 'aria-checked': 'false', 'aria-label': n + ' de 5' }, String(n));
+      b.addEventListener('click', function () { ans[k] = n; s.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-checked', x === b ? 'true' : 'false'); }); check(); });
+      s.appendChild(b);
+    });
+    var ends = el('div', { class: 'ends' }); ends.appendChild(el('span', {}, low)); ends.appendChild(el('span', {}, high));
+    w.appendChild(s); w.appendChild(ends); return w;
+  }
+  var send;
+  function check() { if (send) send.disabled = !QS.some(function (q) { return ans[q[0]]; }); }
+  function form(info) {
+    box.textContent = '';
+    box.appendChild(el('h1', {}, 'Hola, ' + info.first_name));
+    box.appendChild(el('p', { class: 'anchor' }, info.project));
+    box.appendChild(el('p', { class: 'lead' }, '¿Cómo viviste el proceso hasta aquí? Califica del 1 (nada de acuerdo) al 5 (totalmente de acuerdo). Son 2 minutos; puedes dejar alguna sin contestar.'));
+    QS.forEach(function (q) { var d = el('div', { class: 'q' }); d.appendChild(el('p', {}, q[1])); d.appendChild(scale(q[0], 'Nada de acuerdo', 'Totalmente')); box.appendChild(d); });
+    var c = el('div', { class: 'q' }); c.appendChild(el('p', {}, 'En general, ¿qué tan satisfactorio fue el proceso?')); c.appendChild(scale('csat', 'Nada', 'Mucho')); box.appendChild(c);
+    var t = el('div', { class: 'q' }); t.appendChild(el('p', {}, '¿Qué fue lo más valioso o qué mejorarías? (opcional)'));
+    var ta = el('textarea', { maxlength: '600', 'aria-label': 'Comentario' }); var cnt = el('div', { class: 'count' }, '0/600');
+    ta.addEventListener('input', function () { cnt.textContent = ta.value.length + '/600'; });
+    t.appendChild(ta); t.appendChild(cnt); box.appendChild(t);
+    var err = el('p', { class: 'err', hidden: '' });
+    send = el('button', { type: 'button', class: 'send', disabled: '' }, 'Enviar');
+    send.addEventListener('click', function () {
+      send.disabled = true; send.textContent = 'Enviando…'; err.hidden = true;
+      var body = {}; for (var k in ans) body[k] = ans[k]; if (ta.value.trim()) body.comment = ta.value.trim();
+      rpc('cx_submit', { p_code: code, p_answers: body }).then(function (r) {
+        if (r && r.ok) return show('Gracias, ' + info.first_name, 'Tu respuesta ya llegó. Nos ayuda a hacer mejor lo que sigue.', true);
+        if (r && r.status === 'used') return show('Ya la habías contestado', 'Recibimos tu respuesta antes. Gracias.', true);
+        if (r && r.status === 'expired') return show('Este link venció', 'Si quieres compartir tu experiencia, responde el mensaje con el que te llegó.');
+        throw new Error(r && r.status);
+      }).catch(function () { err.textContent = 'No se pudo enviar. Revisa tu conexión e intenta de nuevo.'; err.hidden = false; send.textContent = 'Enviar'; check(); });
+    });
+    box.appendChild(send); box.appendChild(err);
+  }
+  if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code)) { show('Este link no es válido', 'Revisa que lo hayas abierto completo desde el mensaje que te llegó.'); return; }
+  rpc('cx_invite_info', { p_code: code }).then(function (r) {
+    if (r.status === 'ok') return form(r);
+    if (r.status === 'used') return show('Gracias, ' + r.first_name, 'Ya recibimos tu respuesta.', true);
+    if (r.status === 'expired') return show('Este link venció', 'Si quieres compartir tu experiencia, responde el mensaje con el que te llegó.');
+    show('Este link no es válido', 'Revisa que lo hayas abierto completo desde el mensaje que te llegó.');
+  }).catch(function () { show('No se pudo cargar', 'Revisa tu conexión y vuelve a abrir el link.'); });
+})();
+</script>
+</body>
+</html>
