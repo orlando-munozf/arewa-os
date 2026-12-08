@@ -609,3 +609,9 @@ pre.code{background:var(--paper);border:1px solid var(--line);border-radius:10px
   .prow,.prow.h{grid-template-columns:66px minmax(0,1fr) auto}
   .tbl td.ell{max-width:none;white-space:normal}
 }
+.dr-del{border-top:1px solid var(--line);padding-top:12px}
+.es-prev{margin:2px 0 4px;font-size:13.5px}
+.es-more{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+.es-more summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--ink2);margin-bottom:8px}
+.prow.h{grid-template-columns:118px minmax(0,1fr) 62px 104px 84px 108px}
+.prow .pd b{font-weight:600;color:var(--ink2);margin-right:4px;font-variant-numeric:tabular-nums}

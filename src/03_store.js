@@ -229,7 +229,20 @@ const anyScore = sc => !!sc && Object.values(sc).some(x => x && x.v !== null && 
 const sameScores = (a, b) => A.AOS_FACTORS.every(f => ((a || {})[f.k] || {}).v === ((b || {})[f.k] || {}).v);
 /* combina la calificación nueva con la anterior: los factores sin cambio conservan su evidencia y fecha */
 const mergeScores = (prev, next) => { const out = {}; for (const f of A.AOS_FACTORS) { const p = (prev || {})[f.k], n = (next || {})[f.k]; out[f.k] = n && p && n.v === p.v && p.ev ? p : (n || p || { v: null, ev: null, date: null }); } return out; };
-O.saveAccount = d => S().put('accounts', Object.assign({ relation: 'Prospecto', owner: S().cfg.owner, source: 'manual' }, d));
+/* nombre viejo → nombre nuevo, para que la hoja y los imports sigan cayendo en la misma cuenta */
+O.addAlias = function (from, to) {
+  const k = A.normName(from || ''); if (!k || !to || k === A.normName(to)) return;
+  const cur = S().data.config && S().data.config.main ? A.clone(S().data.config.main) : A.clone(A.DEFAULT_CONFIG);
+  const al = Object.assign({}, cur.accountAliases);
+  for (const kk of Object.keys(al)) if (A.normName(al[kk]) === k) al[kk] = to;
+  al[k] = to;
+  S().put('config', Object.assign(cur, { accountAliases: al, id: 'main' }), 'alias de cuenta');
+};
+O.saveAccount = d => {
+  const cur = d.id ? S().get('accounts', d.id) : null;
+  if (cur && d.name && A.normName(d.name) !== A.normName(cur.name || '')) O.addAlias(cur.name, d.name);
+  return S().put('accounts', Object.assign({ relation: 'Prospecto', owner: S().cfg.owner, source: 'manual' }, d));
+};
 O.saveContact = d => S().put('contacts', Object.assign({ permission: 'pendiente', opt_out: false, source: 'manual' }, d));
 
 O.createLead = function (d) {
@@ -408,6 +421,7 @@ O.win = function (oppId, d) {
   const contract = S().put('contracts', { id: cid, opportunity_id: oppId, account_id: o.account_id, proposal_id: prop ? prop.id : null, value_net: v, value_total: payload.value_total, contracted_at: d.at, acceptance_doc: d.acceptance_doc, payload, handoff_status: 'pendiente de proyecto', previous_contract_id: o.previous_contract_id || null,
     line, billing: d.billing || 'factura', credit_days: d.credit_days === null || d.credit_days === undefined || d.credit_days === '' ? null : +d.credit_days, start_date: d.start_date || null, end_date: d.end_date || null,
     est_hours: senior.length ? A.sum(senior.map(h => +h.hours)) : null, est_variable: senior.length ? A.sum(senior.map(h => h.hours * h.rate)) : null }, 'handoff');
+  if (O.ensureFolios) O.ensureFolios();
   if (prop) {
     S().patch('proposals', prop.id, { status: 'aceptada', accepted_at: d.at });
     for (const p of S().all('proposals').filter(p => p.opportunity_id === oppId && p.id !== prop.id && ['presentada', 'en_revision'].includes(p.status))) S().patch('proposals', p.id, { status: 'reemplazada' });

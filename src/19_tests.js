@@ -285,6 +285,67 @@ t('Puntos E/F/C: venta sin factura no pide factura', () => A.withTestStore(S => 
   const fin = A.fin.model(S.model()), d = A.fin.saleDots(fin, fin.sales[0], A.today());
   eq([d.e.k, d.f.k, d.c.k, d.vigente], ['ok', 'na', 'part', true]);
 }));
+const mkHist = (S, acc, net, date, total) => {
+  const ct = S.put('contracts', { account_id: acc.id, value_net: net, contracted_at: date, historic: true, product_label: 'Core Workshop', line: 'core', billing: 'factura', start_date: date, end_date: date });
+  if (total) S.put('invoices', { id: 'inv-hoja-' + ct.id, uuid: null, source: 'hoja', issued_at: date, contract_id: ct.id, account_id: acc.id, receptor: acc.name, subtotal: net, iva: total - net, retenciones: 0, total, status: 'vigente', due_date: A.addDays(date, 30), iva_estimado: true });
+  return ct;
+};
+t('Folio de proyecto: AA-NNN por año de venta, estable al volver a correr', () => A.withTestStore(S => {
+  const a = mkAcc(S, 'Cliente folio');
+  const h1 = mkHist(S, a, 1000, '2026-11-05'), h2 = mkHist(S, a, 2000, '2026-03-01');
+  const ct = mkSale(S);
+  eq(S.get('contracts', ct.id).folio, '27-001', 'Ganar asigna folio al momento');
+  A.ops.ensureFolios();
+  eq([S.get('contracts', h2.id).folio, S.get('contracts', h1.id).folio], ['26-001', '26-002'], 'Ordenados por fecha de venta');
+  eq(A.ops.ensureFolios(), 0, 'No renumera');
+  const h3 = mkHist(S, a, 500, '2026-01-02'); A.ops.ensureFolios();
+  eq(S.get('contracts', h3.id).folio, '26-003', 'Una venta nueva con fecha vieja toma el siguiente número');
+}));
+t('Editar venta: neto ajusta la factura estimada, cliente mueve facturas y avisa si ya hay más facturado', () => A.withTestStore(S => {
+  const a = mkAcc(S, 'Celiderh'), b = mkAcc(S, 'Celiderh Servicios');
+  const h = mkHist(S, a, 4500, '2027-01-10', 5220);
+  ok(A.ops.addPayment({ contract_id: h.id, invoice_id: 'inv-hoja-' + h.id, amount: 5220, date: '2027-01-20' }).ok);
+  let r = A.ops.saveSale(h.id, { value_net: '5000', account_id: b.id, concept: 'Workshop Interceramic', end_user: 'Interceramic' });
+  ok(r.ok); eq(r.warn, null);
+  const inv = S.get('invoices', 'inv-hoja-' + h.id);
+  eq([inv.subtotal, inv.total, inv.account_id, inv.receptor], [5000, 5800, b.id, 'Celiderh Servicios'], 'Factura estimada sigue al neto y al cliente');
+  const fin = A.fin.model(S.model()), s = fin.sales.find(x => x.ct.id === h.id);
+  eq(s.st.balance, 580, 'Faltan 580 tras subir el neto');
+  eq([s.ct.concept, s.ct.end_user], ['Workshop Interceramic', 'Interceramic']);
+  r = A.ops.saveSale(h.id, { billing: 'efectivo' });
+  ok(!S.get('invoices', 'inv-hoja-' + h.id), 'Sin factura: la estimada se va');
+  eq(S.all('payments')[0].invoice_id, null, 'El cobro queda sin factura, no se pierde');
+  const ct = mkSale(S, { value_net: 50000 });
+  ok(A.ops.addInvoice(A.fin.parseCFDI(CFDI_I(U1, 50000, 8000, 0, 58000, 'PPD', '2027-02-08')), { contract_id: ct.id }).ok);
+  r = A.ops.saveSale(ct.id, { value_net: '45000' });
+  ok(r.ok && /nota de crédito/.test(r.warn), 'Avisa nota de crédito');
+  ok(!A.ops.saveSale(ct.id, { value_net: '-5' }).ok, 'Neto negativo no');
+}));
+t('Eliminar venta: sin movimientos directo; con cobros pide confirmar y la oportunidad regresa al embudo', () => A.withTestStore(S => {
+  const ct = mkSale(S, { value_net: 30000 });
+  A.ops.addPayment({ contract_id: ct.id, amount: 1000, date: '2027-02-05' });
+  A.ops.addExpense({ date: '2027-02-04', kind: 'directo', category: 'Viáticos', concept: 'Gasolina', total: 500, contract_id: ct.id });
+  ok(!A.ops.deleteSale(ct.id).ok, 'Pide confirmación');
+  ok(A.ops.deleteSale(ct.id, { confirm: true }).ok);
+  eq([S.all('contracts').length, S.all('payments').length], [0, 0]);
+  eq(S.all('expenses')[0].contract_id, null, 'El costo queda sin proyecto');
+  const o = S.get('opportunities', ct.opportunity_id);
+  eq([o.stage, o.status], ['s06', 'activa'], 'Regresa a la etapa previa');
+}));
+t('Unir cuentas: mueve ventas y facturas, pone usuario, deja alias y no toca la cuenta de banco de los cobros', () => A.withTestStore(S => {
+  const a = mkAcc(S, 'CELIDERH / INTERCERAMIC'), b = mkAcc(S, 'Celiderh Servicios');
+  const h = mkHist(S, a, 4500, '2027-01-10', 5220);
+  const p = A.ops.addPayment({ contract_id: h.id, amount: 100, date: '2027-01-20', account_id: 'banco-1' }).payment || S.all('payments')[0];
+  const r = A.ops.mergeAccounts(a.id, b.id, { end_user: 'Interceramic' });
+  ok(r.ok); ok(!S.get('accounts', a.id), 'La cuenta vieja desaparece');
+  eq([S.get('contracts', h.id).account_id, S.get('contracts', h.id).end_user], [b.id, 'Interceramic']);
+  eq(S.get('invoices', 'inv-hoja-' + h.id).account_id, b.id);
+  eq(S.get('payments', p.id).account_id, 'banco-1', 'Cobro intacto');
+  eq(S.cfg.accountAliases[A.normName('CELIDERH / INTERCERAMIC')], 'Celiderh Servicios', 'La hoja seguirá cayendo aquí');
+  ok(!A.ops.mergeAccounts(b.id, b.id).ok);
+  A.ops.saveAccount(Object.assign({}, S.get('accounts', b.id), { name: 'Grupo Celiderh' }));
+  eq(S.cfg.accountAliases[A.normName('CELIDERH / INTERCERAMIC')], 'Grupo Celiderh', 'Renombrar arrastra los alias');
+}));
 t('Factura: UUID único (no duplica) y PUE pagada registra el cobro', () => A.withTestStore(S => {
   const ct = mkSale(S);
   const c = A.fin.parseCFDI(CFDI_I(U1, 100000, 16000, 1250, 114750, 'PUE'));

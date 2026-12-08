@@ -22,7 +22,8 @@ const finHead = (title, anchor, acts) => `<div class="head"><div class="t"><h1>$
 
 /* ---------- Proyectos: vigentes (por mes de venta), por mes e historial ---------- */
 const DOTL = { e: 'Entregado', f: 'Facturado', c: 'Cobrado' };
-const saleTitle = s => (s.ct.historic ? s.ct.product_label : s.opp.name) || s.ct.product_label || 'Venta';
+const saleTitle = s => s.ct.concept || (s.ct.historic ? s.ct.product_label : s.opp.name) || s.ct.product_label || 'Venta';
+const saleSub = s => saleTitle(s) + (s.ct.end_user ? ' para ' + s.ct.end_user : '');
 const capM = k => { const n = A.MESES_L[+k.slice(5, 7) - 1] || ''; return n.charAt(0).toUpperCase() + n.slice(1) + ' ' + k.slice(0, 4); };
 const dotTxt = (w, x, s) => {
   const st = s.st, ct = s.ct;
@@ -32,8 +33,8 @@ const dotTxt = (w, x, s) => {
 };
 const dotEl = (w, x, s) => { const t = DOTL[w] + ': ' + dotTxt(w, x, s); return `<span class="dot ${x.k}" role="img" aria-label="${e(t)}" data-tip="${e(t)}"></span>`; };
 const dotW = (w, x, s) => `<span class="dw"><i aria-hidden="true">${w.toUpperCase()}</i>${dotEl(w, x, s)}</span>`;
-const prow = (x, hist) => { const s = x.s, d = x.d; return `<button type="button" class="prow${hist ? ' h' : ''}" data-act="saleOpen" data-id="${e(s.ct.id)}">${hist ? `<span class="pd">${e(A.fmtDate(s.ct.contracted_at))}</span>` : ''}<span class="pn"><b>${e(s.acc.name || 'Cuenta')}</b><span class="muted"> · ${e(saleTitle(s))}</span></span><span class="pl">${lineTag(s.line)}</span><span class="pv">${$(s.ct.value_net)}</span><span class="pdots">${dotW('e', d.e, s)}${dotW('f', d.f, s)}${dotW('c', d.c, s)}</span><span class="pb${d.c.k === 'bad' ? ' bad' : ''}">${s.st.balance > 1 ? $(s.st.balance) : '<span class="muted">—</span>'}</span></button>`; };
-const phead = hist => `<div class="prow phead${hist ? ' h' : ''}" aria-hidden="true">${hist ? '<span class="pd">Fecha</span>' : ''}<span class="pn">Cliente · proyecto</span><span class="pl">Línea</span><span class="pv">Neto</span><span class="pdots"><span class="dw" title="Entregado">E</span><span class="dw" title="Facturado">F</span><span class="dw" title="Cobrado">C</span></span><span class="pb">Por cobrar</span></div>`;
+const prow = (x, hist) => { const s = x.s, d = x.d; return `<button type="button" class="prow${hist ? ' h' : ''}" data-act="saleOpen" data-id="${e(s.ct.id)}">${hist ? `<span class="pd"><b>${e(s.ct.folio || '')}</b> ${e(A.fmtDate(s.ct.contracted_at))}</span>` : ''}<span class="pn"><b>${e(s.acc.name || 'Cuenta')}</b><span class="muted"> · ${e(saleSub(s))}</span></span><span class="pl">${lineTag(s.line)}</span><span class="pv">${$(s.ct.value_net)}</span><span class="pdots">${dotW('e', d.e, s)}${dotW('f', d.f, s)}${dotW('c', d.c, s)}</span><span class="pb${d.c.k === 'bad' ? ' bad' : ''}">${s.st.balance > 1 ? $(s.st.balance) : '<span class="muted">—</span>'}</span></button>`; };
+const phead = hist => `<div class="prow phead${hist ? ' h' : ''}" aria-hidden="true">${hist ? '<span class="pd">Folio · fecha</span>' : ''}<span class="pn">Cliente · proyecto</span><span class="pl">Línea</span><span class="pv">Neto</span><span class="pdots"><span class="dw" title="Entregado">E</span><span class="dw" title="Facturado">F</span><span class="dw" title="Cobrado">C</span></span><span class="pb">Por cobrar</span></div>`;
 const pgroup = (k, xs) => `<div class="pgh"><b>${e(k ? capM(k) : 'Sin fecha')}</b><span>${xs.length} ${xs.length === 1 ? 'proyecto' : 'proyectos'} · ${$(A.sum(xs.map(x => +x.s.ct.value_net || 0)))}</span></div>`;
 const kt = (k, v, s, cls) => `<div class="kt"><span class="k">${e(k)}</span><span class="v">${v}</span>${s ? `<span class="s${cls ? ' ' + cls : ''}">${s}</span>` : ''}</div>`;
 const plegend = `<div class="plegend"><span>E entregado · F facturado · C cobrado</span><span><i class="dot ok"></i>completo</span><span><i class="dot part"></i>parcial</span><span><i class="dot todo"></i>pendiente</span><span><i class="dot bad"></i>vencido o atrasado</span><span><i class="dot na"></i>no aplica</span></div>`;
@@ -50,7 +51,7 @@ A.V.finanzas = function (M) {
   const tab = ['vig', 'mes', 'hist'].includes(U.pref.get('finTab')) ? U.pref.get('finTab') : 'vig';
   const invBy = A.groupBy(fin.invs, i => i.contract_id);
   const q = A.normName(A.fv('finQ', ''));
-  const hay = s => !q || A.normName([s.acc.name, s.acc.legal_name, s.opp.name, s.ct.product_label, ...(invBy[s.ct.id] || []).flatMap(i => [i.serie, i.folio, (i.serie || '') + '-' + (i.folio || ''), i.uuid])].filter(Boolean).join(' ')).includes(q);
+  const hay = s => !q || A.normName([s.acc.name, s.acc.legal_name, s.opp.name, s.ct.product_label, s.ct.concept, s.ct.end_user, s.ct.folio, ...(invBy[s.ct.id] || []).flatMap(i => [i.serie, i.folio, (i.serie || '') + '-' + (i.folio || ''), i.uuid])].filter(Boolean).join(' ')).includes(q);
   const all = fin.sales.map(s => ({ s, d: F.saleDots(fin, s, t) }));
   const vig = all.filter(x => x.d.vigente);
   const seg = `<div class="seg" role="group" aria-label="Vista">${[['vig', 'Vigentes', vig.length], ['mes', 'Por mes', null], ['hist', 'Historial', all.length]].map(([k, n, c]) => `<button aria-pressed="${tab === k}" data-act="finTab" data-k="${k}">${n}${c !== null ? `<span class="n">${c}</span>` : ''}</button>`).join('')}</div>`;
@@ -92,7 +93,7 @@ A.act.finTab = d => { U.pref.set('finTab', d.k); A.saleOpen = null; A.render(); 
 A.act.saleOpen = d => { A.saleOpen = d.id; A._drFocus = true; A.render(); };
 A.act.saleClose = () => { A._drRet = A.saleOpen; A.saleOpen = null; A.render(); };
 if (typeof document !== 'undefined') document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && A.saleOpen && !document.getElementById('ov')) A.act.saleClose(); });
-if (typeof window !== 'undefined') window.addEventListener('hashchange', () => { A.saleOpen = null; });
+if (typeof window !== 'undefined') window.addEventListener('hashchange', () => { if (A._saleKeep) A._saleKeep = false; else A.saleOpen = null; });
 
 /* panel lateral de una venta: estado, acciones, facturas, cobros y costos */
 A.saleDrawer = function (M, fin, id) {
@@ -106,7 +107,7 @@ A.saleDrawer = function (M, fin, id) {
   const acts = [
     st.billing !== 'efectivo' && (st.unbilled > 1 || hoja) ? `<button class="btn sm pri" data-act="uploadInvoice" data-ct="${e(ct.id)}">${I('upload')}${hoja ? 'Subir XML' : 'Subir factura'}</button>` : '',
     st.balance > 1 ? `<button class="btn sm" data-act="newPayment" data-ct="${e(ct.id)}">${I('plus')}Registrar cobro</button>` : '',
-    `<button class="btn sm" data-act="billing" data-id="${e(ct.id)}">${I('edit')}Datos de la venta</button>`,
+    `<button class="btn sm" data-act="editSale" data-id="${e(ct.id)}">${I('edit')}Editar venta</button>`,
     ct.opportunity_id ? `<a class="btn sm ghost" href="#opp-${e(ct.opportunity_id)}">${I('kanban')}Oportunidad</a>` : '',
     d.e.k !== 'ok' && !ct.historic ? `<a class="btn sm ghost" href="#cierre">${I('calcheck')}Avance en el cierre</a>` : '',
   ].join('');
@@ -114,15 +115,16 @@ A.saleDrawer = function (M, fin, id) {
   const payRow = p => `<div class="li"><div class="bd"><b class="num">${$(p.amount)}</b><span class="small muted">${e(A.fmtDate(p.date))} · ${e(p.method || '')}${p.source && p.source !== 'manual' ? ' · ' + e(p.source === 'complemento' ? 'complemento de pago' : p.source) : ''}</span></div></div>`;
   const expRow = x => `<div class="li"><div class="bd"><b class="num">${$(F.expCost(x))}</b><span class="small muted">${e(x.concept || x.category || 'Costo')} · ${e(A.fmtDate(x.date))}</span></div></div>`;
   return `<div class="dov" data-act="saleClose"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dr-t">
-    <div class="dr-h"><div><p class="small muted">${lineTag(s.line)} Vendida ${e(A.fmtDate(ct.contracted_at))}</p><h2 id="dr-t">${e(s.acc.name || 'Cuenta')}</h2><p class="small">${e(saleTitle(s))}</p></div><button type="button" class="btn ghost icon" id="dr-x" data-act="saleClose" aria-label="Cerrar">${I('x')}</button></div>
+    <div class="dr-h"><div><p class="small muted">${lineTag(s.line)} ${ct.folio ? `Folio <b>${e(ct.folio)}</b> · ` : ''}Vendida ${e(A.fmtDate(ct.contracted_at))}</p><h2 id="dr-t">${e(s.acc.name || 'Cuenta')}</h2><p class="small">${e(saleTitle(s))}</p></div><button type="button" class="btn ghost icon" id="dr-x" data-act="saleClose" aria-label="Cerrar">${I('x')}</button></div>
     <div class="dr-b">
-      <dl class="kv"><dt>Neto</dt><dd class="num">${$(ct.value_net)}</dd><dt>Facturación</dt><dd>${st.billing === 'efectivo' ? 'Sin factura (cobro directo)' : `Con factura · crédito ${st.credit} días`}</dd><dt>Por cobrar</dt><dd class="num"><b class="${d.c.k === 'bad' ? 'neg' : ''}">${$(st.balance)}</b></dd></dl>
+      <dl class="kv">${ct.end_user ? `<dt>Usuario</dt><dd>${e(ct.end_user)}</dd>` : ''}<dt>Neto</dt><dd class="num">${$(ct.value_net)}</dd><dt>Facturación</dt><dd>${st.billing === 'efectivo' ? 'Sin factura (cobro directo)' : `Con factura · crédito ${st.credit} días`}</dd><dt>Por cobrar</dt><dd class="num"><b class="${d.c.k === 'bad' ? 'neg' : ''}">${$(st.balance)}</b></dd></dl>
       <div class="dstats">${stat('e')}${stat('f')}${stat('c')}</div>
       <div class="dr-acts">${acts}</div>
       ${st.billing !== 'efectivo' || invs.length ? `<div><h3>Facturas</h3>${invs.length ? `<div class="list">${invs.map(invRow).join('')}</div>` : '<p class="small muted">Sin facturas todavía.</p>'}</div>` : ''}
       <div><h3>Cobros</h3>${pays.length ? `<div class="list">${pays.map(payRow).join('')}</div>` : '<p class="small muted">Sin cobros todavía.</p>'}</div>
       ${exps.length ? `<div><h3>Costos del proyecto</h3><div class="list">${exps.map(expRow).join('')}</div></div>` : ''}
       ${ct.historic ? `<p class="tiny muted">Venta importada de la hoja Finanzas Arewá${ct.legacy && ct.legacy.mes ? ` (${e(/^\d+$/.test(String(ct.legacy.mes)) ? A.MESES_L[+ct.legacy.mes - 1] || ct.legacy.mes : ct.legacy.mes)}${ct.legacy.anio ? ' ' + e(ct.legacy.anio) : ''})` : ''}.${hoja ? ' Su factura es estimada: sube el XML para reemplazarla.' : ''}</p>` : ''}
+      <div class="dr-del"><button type="button" class="btn sm ghost danger" data-act="delSale" data-id="${e(ct.id)}">${I('trash')}Eliminar venta</button></div>
     </div></aside>`;
 };
 
@@ -292,6 +294,57 @@ A.act.billing = d => {
       ${f('Inicio del proyecto', 'start_date', ct.start_date, { type: 'date' })}${f('Fin del proyecto', 'end_date', ct.end_date, { type: 'date' })}
       ${f('Tus horas estimadas', 'est_hours', v0.hours, { type: 'number', min: 0, step: '0.5', hint: 'Vienen de la propuesta (perfil Senior).' })}${f('Variable estimada (MXN)', 'est_variable', v0.value, { type: 'number', min: 0, step: '100', hint: 'Horas × tarifario. Vacío = N/D.' })}</div>`,
     onSubmit: v => res(A.ops.saveBilling(d.id, v), 'Datos guardados'),
+  });
+};
+
+/* editar una venta cerrada: cliente, usuario, concepto, neto y datos de cobro */
+A.act.editSale = d => {
+  const ct = S().get('contracts', d.id); if (!ct) return;
+  const m = M(), fin = F.model(m), s = fin.sales.find(x => x.ct.id === d.id) || { ct, opp: {}, acc: {} };
+  const v0 = F.estVariable(ct), rate = F.ivaRate(cfg()), title0 = saleTitle(s);
+  const realNet = A.sum(fin.invs.filter(i => i.contract_id === ct.id && i.source !== 'hoja' && i.status !== 'cancelada').map(i => +i.subtotal || 0));
+  const accs = m.accounts.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(a => ({ k: a.id, name: a.name }));
+  U.modal({
+    title: 'Editar venta', sub: e(`${ct.folio ? 'Folio ' + ct.folio + ' · ' : ''}vendida ${A.fmtDate(ct.contracted_at)}`), wide: true,
+    body: `<div class="fgrid">
+      ${f('Cliente (quien te paga)', 'account_id', ct.account_id, { type: 'select', options: accs, req: true, hint: '¿No aparece? Créalo en Cuentas.' })}
+      ${f('Usuario', 'end_user', ct.end_user || '', { type: 'short', ph: 'Interceramic', opt: true, hint: 'Para quién fue el trabajo, si no es quien te paga.' })}
+      ${f('Concepto', 'concept', title0, { type: 'short' })}
+      ${f('Línea', 'line', ct.line || 'arewa', { type: 'select', options: A.LINES })}
+      ${f('Neto sin IVA (MXN)', 'value_net', String(+ct.value_net || 0), { type: 'number', min: 0, step: '0.01', req: true })}
+      ${f('Facturación', 'billing', F.billing(ct), { type: 'select', options: [{ k: 'factura', name: 'Con factura (CFDI)' }, { k: 'efectivo', name: 'Sin factura (cobro directo)' }] })}</div>
+      <p class="es-prev" id="es-prev"></p>
+      <p class="tiny muted">${realNet ? `Ya hay ${$(realNet)} facturados sin IVA. Eso queda como lo dice el XML; este neto solo ajusta lo que falta facturar.` : 'Se calcula con IVA. Cuando subas el XML, sus importes y retenciones reales reemplazan este cálculo.'}</p>
+      <details class="es-more"><summary>Cobro y proyecto</summary><div class="fgrid">
+      ${f('Días de crédito', 'credit_days', String(F.creditDays(ct, cfg())), { type: 'select', options: ['0', '15', '30', '45', '60'] })}<span></span>
+      ${f('Inicio del proyecto', 'start_date', ct.start_date, { type: 'date' })}${f('Fin del proyecto', 'end_date', ct.end_date, { type: 'date' })}
+      ${f('Tus horas estimadas', 'est_hours', v0.hours, { type: 'number', min: 0, step: '0.5' })}${f('Variable estimada (MXN)', 'est_variable', v0.value, { type: 'number', min: 0, step: '100', hint: 'Horas × tarifario. Vacío = N/D.' })}</div></details>`,
+    init: form => {
+      const upd = () => { const n = A.num(form.elements.value_net.value) || 0, ef = form.elements.billing.value === 'efectivo'; form.querySelector('#es-prev').innerHTML = ef ? `A cobrar: <b>${$(n)}</b> · sin IVA` : `Con IVA: <b>${$(Math.round(n * (1 + rate) * 100) / 100)}</b> · IVA ${$(Math.round(n * rate * 100) / 100)}`; };
+      form.addEventListener('input', upd); form.addEventListener('change', upd); upd();
+    },
+    onSubmit: v => {
+      if (!ct.concept && (v.concept || '').trim() === title0) delete v.concept;
+      const r = A.ops.saveSale(d.id, v);
+      return res(r, r.ok && r.warn ? 'Venta guardada. ' + r.warn : 'Venta actualizada');
+    },
+  });
+};
+A.act.delSale = d => {
+  const ct = S().get('contracts', d.id); if (!ct) return;
+  const m = M(), L = A.ops.saleLinks(d.id), o = ct.opportunity_id && S().get('opportunities', ct.opportunity_id);
+  const s = F.model(m).sales.find(x => x.ct.id === d.id) || { ct, opp: {}, acc: {} };
+  const mov = L.real.length || L.pays.length, n = (k, a, b) => `${k} ${k === 1 ? a : b}`;
+  U.modal({
+    title: 'Eliminar venta', sub: e(`${ct.folio ? ct.folio + ' · ' : ''}${(s.acc && s.acc.name) || 'Cuenta'} · ${saleTitle(s)}`),
+    body: `<p>Se borra esta venta de ${$(ct.value_net)} neto.</p>
+      ${L.invs.length || L.pays.length ? `<p class="small">También se borran ${[L.invs.length ? n(L.invs.length, 'factura', 'facturas') : '', L.pays.length ? `${n(L.pays.length, 'cobro', 'cobros')} por ${$(L.paid)}` : ''].filter(Boolean).join(' y ')}.</p>` : ''}
+      ${L.exps.length ? `<p class="small muted">${n(L.exps.length, 'costo queda', 'costos quedan')} como gasto sin proyecto.</p>` : ''}
+      ${o && o.stage === 'won' ? `<p class="small muted">La oportunidad «${e(o.name)}» regresa al embudo de Ventas.</p>` : ''}
+      ${mov ? f('Confirmar', 'confirm', false, { type: 'check', text: 'Entiendo que se borran sus facturas y cobros' }) : ''}
+      <p class="tiny muted">Para corregir montos o cliente usa «Editar venta». La base guarda copia de lo que se borra.</p>`,
+    submit: 'Eliminar',
+    onSubmit: v => { const r = A.ops.deleteSale(d.id, { confirm: !!v.confirm }); if (r.ok) A.saleOpen = null; return res(r, 'Venta eliminada'); },
   });
 };
 

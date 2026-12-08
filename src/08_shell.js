@@ -183,6 +183,7 @@ A.switchEnv = async function (env) {
   catch (x) { if (adapter.kind !== 'supabase') throw x; console.error(x); A.loadError(x); return; }
   if (env === 'demo' && !Object.keys(S.data.opportunities).length) A.seedDemo(S);
   A.S = S; U.pref.set('env', env);
+  try { A.ops.ensureFolios(); } catch (x) { console.error(x); }
   S.on(() => A.render());
   A.render();
 };

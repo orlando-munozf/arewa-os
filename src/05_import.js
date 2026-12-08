@@ -254,6 +254,7 @@ I.commit = function (st, decisions, store) {
   if (st.profile === 'presupuesto') I.commitPresupuesto(S, st, decisions, batch, report);
   batch.report = report; batch.rows_ok = report.importados; batch.rows_error = report.pendientes;
   S.put('import_batches', batch);
+  if (A.ops.ensureFolios && S === A.S) A.ops.ensureFolios();
   return { ok: true, batch, report };
 };
 

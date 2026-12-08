@@ -259,6 +259,99 @@ O.saveBilling = function (ctId, d) {
   S().patch('contracts', ctId, ch, 'datos de facturación');
   return { ok: true };
 };
+/* folio legible por proyecto: AA-NNN según el año de venta. Se asigna una vez y no cambia. */
+F.folioNum = f => { const m = /^(\d{2})-(\d+)$/.exec(f || ''); return m ? [m[1], +m[2]] : null; };
+O.ensureFolios = function () {
+  const cts = S().all('contracts'), miss = cts.filter(c => !c.folio);
+  if (!miss.length) return 0;
+  const top = {};
+  for (const c of cts) { const p = F.folioNum(c.folio); if (p) top[p[0]] = Math.max(top[p[0]] || 0, p[1]); }
+  miss.sort((a, b) => (a.contracted_at || '').localeCompare(b.contracted_at || '') || (a.created_at || '').localeCompare(b.created_at || '') || String(a.id).localeCompare(String(b.id)));
+  for (const c of miss) { const yy = (c.contracted_at || A.today()).slice(2, 4); top[yy] = (top[yy] || 0) + 1; S().patch('contracts', c.id, { folio: `${yy}-${String(top[yy]).padStart(3, '0')}` }, 'folio de proyecto'); }
+  return miss.length;
+};
+/* editar una venta ya cerrada: cliente, concepto, usuario, neto y datos de cobro.
+   Lo facturado manda: el neto nuevo solo ajusta lo que falta facturar y la factura estimada de la hoja. */
+O.saveSale = function (ctId, d) {
+  const ct = S().get('contracts', ctId); if (!ct) return err('Venta no encontrada');
+  const errs = [];
+  const net = d.value_net === undefined ? +ct.value_net || 0 : A.num(d.value_net);
+  if (net === null || net < 0) errs.push('Escribe el neto sin IVA (puede ser 0).');
+  const accId = d.account_id || ct.account_id;
+  if (!accId || !S().get('accounts', accId)) errs.push('Elige el cliente que te paga.');
+  const sd = d.start_date !== undefined ? d.start_date : ct.start_date, ed = d.end_date !== undefined ? d.end_date : ct.end_date;
+  if (sd && ed && ed < sd) errs.push('La fecha de fin no puede ser anterior al inicio.');
+  if (errs.length) return err(errs);
+  const rate = F.ivaRate(S().cfg), billing = d.billing || F.billing(ct);
+  const ch = { account_id: accId, value_net: r2(net) };
+  for (const k of ['concept', 'end_user']) if (d[k] !== undefined) ch[k] = String(d[k] || '').trim() || null;
+  for (const k of ['billing', 'start_date', 'end_date', 'line', 'est_hours', 'est_variable']) if (d[k] !== undefined) ch[k] = d[k] === '' ? null : d[k];
+  if (d.credit_days !== undefined) ch.credit_days = d.credit_days === null || d.credit_days === '' ? null : +d.credit_days;
+  ch.iva = billing === 'efectivo' ? 0 : r2(net * rate);
+  const moneyChanged = r2(net) !== r2(+ct.value_net || 0) || billing !== F.billing(ct);
+  S().patch('contracts', ctId, ch, 'venta editada');
+  const invs = S().all('invoices').filter(i => i.contract_id === ctId);
+  if (accId !== ct.account_id) {
+    const nm = (S().get('accounts', accId) || {}).name || null;
+    for (const i of invs) S().patch('invoices', i.id, Object.assign({ account_id: accId }, i.source === 'hoja' ? { receptor: nm } : {}), 'venta movida de cliente');
+    const o = ct.opportunity_id && S().get('opportunities', ct.opportunity_id);
+    if (o && o.account_id === ct.account_id) S().patch('opportunities', o.id, { account_id: accId }, 'venta movida de cliente');
+  }
+  const live = invs.filter(i => i.status !== 'cancelada'), hoja = live.filter(i => i.source === 'hoja');
+  const realNet = r2(A.sum(live.filter(i => i.source !== 'hoja').map(i => +i.subtotal || 0)));
+  if (moneyChanged && hoja.length) {
+    const rest = billing === 'efectivo' ? 0 : r2(Math.max(0, net - realNet));
+    const keep = rest > TOL ? hoja[0] : null;
+    if (keep) S().patch('invoices', keep.id, { subtotal: rest, iva: r2(rest * rate), total: r2(rest * (1 + rate)) }, 'factura estimada ajustada al nuevo neto');
+    for (const i of hoja.filter(i => i !== keep)) {
+      for (const p of S().all('payments').filter(p => p.invoice_id === i.id)) S().patch('payments', p.id, { invoice_id: keep ? keep.id : null });
+      S().remove('invoices', i.id, 'factura estimada ya no aplica');
+    }
+  }
+  const warn = billing !== 'efectivo' && realNet > net + TOL ? `Ya facturaste ${A.fmtMoney(realNet)} sin IVA. Para dejarla en ${A.fmtMoney(net)} necesitas nota de crédito o cancelar y volver a facturar.` : null;
+  return { ok: true, warn };
+};
+/* borrar una venta: con facturas o cobros pide confirmación y los borra con ella; los costos quedan sin proyecto
+   y la oportunidad ganada regresa al embudo. La base guarda copia de todo en su historial. */
+O.saleLinks = function (ctId) {
+  const invs = S().all('invoices').filter(i => i.contract_id === ctId), pays = S().all('payments').filter(p => p.contract_id === ctId);
+  return { invs, pays, exps: S().all('expenses').filter(x => x.contract_id === ctId), real: invs.filter(i => i.source !== 'hoja'), paid: r2(A.sum(pays.map(p => +p.amount || 0))) };
+};
+O.deleteSale = function (ctId, d) {
+  const ct = S().get('contracts', ctId); if (!ct) return err('Venta no encontrada');
+  const L = O.saleLinks(ctId);
+  if ((L.real.length || L.pays.length) && !(d && d.confirm)) return err('Esta venta tiene facturas o cobros: marca la casilla para confirmar que también se borran.');
+  for (const p of L.pays) S().remove('payments', p.id, 'venta eliminada');
+  for (const i of L.invs) S().remove('invoices', i.id, 'venta eliminada');
+  for (const x of L.exps) S().patch('expenses', x.id, { contract_id: null }, 'venta eliminada: costo sin proyecto');
+  const o = ct.opportunity_id && S().get('opportunities', ct.opportunity_id);
+  if (o && o.stage === 'won') {
+    const h = S().all('stage_history').filter(x => x.opportunity_id === o.id && x.to_stage === 'won').sort((a, b) => (b.at || '').localeCompare(a.at || ''))[0];
+    const back = h && h.from_stage && h.from_stage !== 'won' ? h.from_stage : 's07';
+    S().patch('opportunities', o.id, { stage: back, status: 'activa', closed_at: null }, 'venta eliminada: regresa al embudo');
+    S().put('stage_history', { opportunity_id: o.id, from_stage: 'won', to_stage: back, at: A.today(), actor: S().actor, kind: 'reapertura', reason: 'Venta eliminada en Finanzas' });
+  }
+  S().remove('contracts', ctId, 'venta eliminada');
+  return { ok: true };
+};
+/* unir dos cuentas del mismo cliente. Cobros y gastos no se tocan: su account_id es tu cuenta de banco. */
+O.mergeAccounts = function (fromId, toId, d) {
+  const a = S().get('accounts', fromId), b = S().get('accounts', toId);
+  if (!a || !b) return err('Elige la cuenta a la que se une.');
+  if (fromId === toId) return err('Elige una cuenta distinta.');
+  const eu = String((d && d.end_user) || '').trim() || null, n = {};
+  for (const coll of ['contracts', 'invoices', 'opportunities', 'contacts', 'leads', 'tasks', 'activities']) {
+    for (const x of S().all(coll).filter(x => x.account_id === fromId)) {
+      S().patch(coll, x.id, Object.assign({ account_id: toId }, coll === 'contracts' && eu && !x.end_user ? { end_user: eu } : {}, coll === 'invoices' && x.source === 'hoja' ? { receptor: b.name } : {}), 'cuentas unidas');
+      n[coll] = (n[coll] || 0) + 1;
+    }
+  }
+  const notes = [b.notes, a.notes ? `De «${a.name}»: ${a.notes}` : ''].filter(Boolean).join('\n');
+  if (notes !== (b.notes || '')) S().patch('accounts', toId, { notes }, 'cuentas unidas');
+  O.addAlias(a.name, b.name);
+  S().remove('accounts', fromId, 'unida con ' + b.name);
+  return { ok: true, n };
+};
 O.addInvoice = function (cfdi, d) {
   if (!cfdi || !cfdi.ok) return err((cfdi && cfdi.errors) || 'XML no válido');
   if (cfdi.kind !== 'I') return err(cfdi.kind === 'P' ? 'Es un complemento de pago: súbelo como cobro.' : cfdi.kind === 'E' ? 'Es una nota de crédito (egreso): aún no se aplica automáticamente; regístrala con tu contadora.' : 'Tipo de comprobante no reconocido.');
