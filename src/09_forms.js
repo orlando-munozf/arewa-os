@@ -346,31 +346,68 @@ A.act.lose = d => U.modal({
   body: `<div class="fgrid">${f('Motivo confirmado', 'reason', '', { type: 'select', options: cfg().dict.lossReasons, empty: '—', req: true })}${f('Fecha de la decisión', 'at', today(), { type: 'date', max: today(), req: true })}${f('Cómo se confirmó', 'evidence', '', { type: 'cat', options: K().confirmWays })}${f('Aprendizaje', 'learning', '', { type: 'short', full: true, opt: true, ph: 'Qué harías distinto, en una frase' })}${f('Permiso para continuar la relación', 'keep_contact', '', { type: 'select', options: [{ k: 'si', name: 'Sí' }, { k: 'no', name: 'No' }, { k: 'no_preguntado', name: 'No se preguntó' }], empty: '—' })}${f('Encuesta', 'invite_cx', true, { type: 'check', text: 'Registrar invitación a encuesta breve y voluntaria' })}</div>`,
   onSubmit: v => res(A.ops.lose(d.id, v), 'Cerrada como perdida'),
 });
+/* ganar y crear proyecto: lo mínimo para cerrar; el resto se completa después en Finanzas */
+const chipRadio = (name, opts, val) => `<div class="chipsel" role="radiogroup">${opts.map(x => { const k = typeof x === 'object' ? x.k : x, n = typeof x === 'object' ? x.name : x; return `<label><input type="radio" name="${name}" value="${e(k)}" ${k === val ? 'checked' : ''}><span>${e(n)}</span></label>`; }).join('')}</div>`;
 A.act.win = d => {
-  const o = S().get('opportunities', d.id);
-  const props = (M().propsByOpp[d.id] || []).filter(p => p.status !== 'borrador').sort((a, b) => b.version - a.version);
+  const o = S().get('opportunities', d.id), m = M(), rate = cfg().ivaRate || 0;
+  const props = (m.propsByOpp[d.id] || []).filter(p => p.status !== 'borrador').sort((a, b) => b.version - a.version);
+  const accs = m.accounts.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(a => ({ k: a.id, name: a.name }));
+  const lastBill = id => { const c = m.contracts.filter(c => c.account_id === id).sort((a, b) => (b.contracted_at || '').localeCompare(a.contracted_at || ''))[0]; return (c && c.billing) || 'factura'; };
+  const net0 = props[0] ? +props[0].value_net : +o.value_net || 0, bill0 = lastBill(o.account_id);
+  const tot0 = net0 ? (bill0 === 'efectivo' ? net0 : Math.round(net0 * (1 + rate) * 100) / 100) : '';
+  const oppAcc = (m.acById[o.account_id] || {}).name || 'la cuenta de la oportunidad';
+  const tok = x => A.normName(x || '').split(' ').filter(Boolean).sort().join(' '), parts = String(o.name || '').split(/\s+·\s+/);
+  const name0 = parts.length > 1 && tok(parts[0]) === tok(oppAcc) ? parts.slice(1).join(' · ') : (o.name || '');
   U.modal({
-    title: 'Cerrar como ganada y generar handoff', sub: 'Ganado exige contratación documentada. Ganado no es cobrado; la facturación y cobranza viven en Finanzas.',
+    title: 'Ganar y crear proyecto', sub: e(o.name),
     body: `<div class="fgrid">
-      ${f('Propuesta aceptada', 'proposal_id', props[0] ? props[0].id : '', { type: 'select', options: props.map(p => ({ k: p.id, name: `v${p.version} · ${A.fmtMoney(p.value_net)} · ${p.status}` })), empty: '— Sin propuesta formal —' })}
-      ${f('Si no hubo propuesta formal, ¿por qué?', 'no_proposal_reason', '', { type: 'cat', options: ['Venta puntual de catálogo', 'Recompra con mismas condiciones', 'Precio de lista (CORE)', 'Otro'], empty: '—', opt: true })}
-      ${f('Aceptación documentada', 'acc_type', '', { type: 'cat', options: K().acceptTypes.filter(x => !/^Mensaje/.test(x)), req: true })}${f('Referencia', 'acc_ref', '', { type: 'short', opt: true, ph: 'Folio de OC, fecha del correo…' })}
-      ${f('Fecha de contratación', 'at', today(), { type: 'date', max: today(), req: true })}
-      ${f('Importe neto atribuible a Arewá (MXN, sin IVA)', 'value_net', props[0] ? props[0].value_net : o.value_net, { type: 'number', min: 0, step: '100', req: true })}
-      ${f('Valor total del contrato (alianza)', 'value_total', o.value_total, { type: 'number', min: 0, opt: true })}
-      ${f('Condiciones de pago', 'payment_terms', props[0] ? props[0].conditions : '', { type: 'cat', options: K().payTerms, empty: '—' })}
-      ${f('Condiciones de inicio', 'start_conditions', [], { type: 'checks', options: K().startConds, full: true })}
-      <div class="full sub">${I('chart')} Para Finanzas</div>
-      ${f('Facturación', 'billing', 'factura', { type: 'select', options: [{ k: 'factura', name: 'Con factura (CFDI)' }, { k: 'efectivo', name: 'Sin factura (cobro directo)' }], hint: 'Sin factura: confirma con tu contadora cómo se reporta (p. ej. factura global).' })}
+      ${f('¿Quién te paga?', 'payer_id', o.account_id, { type: 'select', options: accs, req: true, full: true })}
+      <p class="small muted full" id="win-eu" hidden>«${e(oppAcc)}» queda como usuario del proyecto.</p>
+      ${f('Nombre del proyecto', 'concept', name0, { type: 'short', full: true, hint: 'Así lo vas a ubicar en Finanzas.' })}
+      ${f('Total que te van a pagar (MXN)', 'total', tot0, { type: 'number', min: 0, step: '0.01', req: true, hint: props[0] ? `Sale de la propuesta v${props[0].version}.` : '' })}
+      ${f('Fecha', 'at', today(), { type: 'date', max: today(), req: true })}
+      <p class="es-prev full" id="win-prev"></p>
+      <div class="field full"><span>¿Cómo te dijeron que sí? <em>(requerido)</em></span>${chipRadio('acc_type', ['Contrato firmado', 'Orden de compra', 'Correo', 'WhatsApp por escrito', 'Otro'], '')}</div>
+      ${f('Referencia', 'acc_ref', '', { type: 'short', opt: true, full: true, ph: 'Folio de OC, fecha del mensaje…' })}
+      <div class="field full"><span>Facturación</span>${chipRadio('billing', [{ k: 'factura', name: 'Con factura' }, { k: 'efectivo', name: 'Sin factura' }], bill0)}</div>
+    </div>
+    <details class="es-more"><summary>Detalles del proyecto (opcional)</summary><div class="fgrid">
+      ${f('Propuesta aceptada', 'proposal_id', props[0] ? props[0].id : '', { type: 'select', options: props.map(p => ({ k: p.id, name: `v${p.version} · ${A.fmtMoney(p.value_net)} · ${p.status}` })), empty: '— Venta directa, sin propuesta —' })}
       ${f('Días de crédito', 'credit_days', String(cfg().fin.creditDaysDefault), { type: 'select', options: ['0', '15', '30', '45', '60'] })}
-      ${f('Inicio del proyecto', 'start_date', '', { type: 'date', hint: 'Con inicio y fin, el cierre de mes sugiere el avance.' })}${f('Fin del proyecto', 'end_date', '', { type: 'date' })}
+      ${f('Inicio del proyecto', 'start_date', '', { type: 'date' })}${f('Fin del proyecto', 'end_date', '', { type: 'date' })}
+      ${f('Condiciones de pago', 'payment_terms', props[0] ? props[0].conditions : '', { type: 'cat', options: K().payTerms, empty: '—' })}
+      ${f('Valor total con el socio (alianza)', 'value_total', o.value_total, { type: 'number', min: 0, opt: true })}
+      ${f('Condiciones de inicio', 'start_conditions', [], { type: 'checks', options: K().startConds, full: true })}
       ${f('Riesgos', 'risks', '', { type: 'short', opt: true })}${f('Responsables', 'responsibles', cfg().owner, { opt: true })}
       ${f('Encuesta', 'invite_cx', true, { type: 'check', text: 'Registrar invitación a encuesta breve y voluntaria' })}
-    </div>`,
-    submit: 'Cerrar ganada',
-    onSubmit: v => { v.acceptance_doc = v.acc_type ? evText(v.acc_type, v.acc_ref) : ''; v.start_conditions = (v.start_conditions || []).join(', ') || null; const r = A.ops.win(d.id, v); return res(r, r.already ? 'Ya existía el handoff: no se duplicó' : 'Ganada · handoff generado'); },
+    </div></details>
+    ${o.stage !== 's07' ? `<p class="small" style="margin-top:12px"><button type="button" class="lnk" data-act="winVerbal" data-id="${e(o.id)}">Solo fue de palabra: pasar a Comprometido</button></p>` : ''}`,
+    submit: 'Ganar y crear proyecto',
+    init: form => {
+      const upd = () => {
+        const T = A.num(form.elements.total.value) || 0, ef = (form.querySelector('[name=billing]:checked') || {}).value === 'efectivo';
+        const net = ef ? T : Math.round(T / (1 + rate) * 100) / 100;
+        form.querySelector('#win-prev').textContent = T ? (ef ? `Sin factura: el neto es el total, ${A.fmtMoney(T)}.` : `Neto ${A.fmtMoney(net, { cents: true })} · IVA ${A.fmtMoney(Math.round((T - net) * 100) / 100, { cents: true })}. Las retenciones se ajustan al subir el XML.`) : '';
+        form.querySelector('#win-eu').hidden = form.elements.payer_id.value === o.account_id;
+      };
+      let billTouched = false;
+      form.querySelectorAll('[name=billing]').forEach(r => r.addEventListener('change', () => { billTouched = true; }));
+      form.elements.payer_id.addEventListener('change', () => { if (billTouched) return; const b = lastBill(form.elements.payer_id.value); const r = form.querySelector(`[name=billing][value="${b}"]`); if (r) r.checked = true; upd(); });
+      form.addEventListener('input', upd); form.addEventListener('change', upd); upd();
+    },
+    onSubmit: v => {
+      if (!v.acc_type) return { ok: false, errors: ['Marca cómo te dijeron que sí. Si fue solo de palabra, pásala a Comprometido.'] };
+      v.acceptance_doc = evText(v.acc_type, v.acc_ref);
+      if (!v.proposal_id) v.no_proposal_reason = 'Venta directa (sin propuesta formal)';
+      v.start_conditions = (v.start_conditions || []).join(', ') || null;
+      const r = A.ops.win(d.id, v); if (!r.ok) return r;
+      const ct = S().get('contracts', r.contract.id) || r.contract;
+      if (!r.already) setTimeout(() => A.act.saleGo({ id: ct.id }), 0);
+      return res(r, r.already ? 'Ya existía el proyecto: no se duplicó' : `Proyecto ${ct.folio || ''} creado`.replace('  ', ' '));
+    },
   });
 };
+A.act.winVerbal = d => { U.closeModal(); A.moveForm(d.id, 's07'); };
 
 /* ---------- actividades y compromisos ---------- */
 A.act.logActivity = d => A.activityForm(d || {});

@@ -24,16 +24,20 @@ const finHead = (title, anchor, acts) => `<div class="head"><div class="t"><h1>$
 const DOTL = { e: 'Entregado', f: 'Facturado', c: 'Cobrado' };
 const saleTitle = s => s.ct.concept || (s.ct.historic ? s.ct.product_label : s.opp.name) || s.ct.product_label || 'Venta';
 const saleSub = s => saleTitle(s) + (s.ct.end_user ? ' para ' + s.ct.end_user : '');
+/* nombre para ubicar un proyecto en listas y selectores: folio · cliente · proyecto */
+A.projLabel = s => [s.ct.folio, s.acc.name || 'Cuenta', saleSub(s)].filter(Boolean).join(' · ');
+const ptag = s => s.ct.folio ? `<span class="ptag">${e(s.ct.folio)}</span>` : '';
+const projOrder = (fin, today) => fin.sales.map(s => ({ s, v: F.saleDots(fin, s, today).vigente })).sort((a, b) => (b.v - a.v) || (b.s.ct.contracted_at || '').localeCompare(a.s.ct.contracted_at || '')).map(x => x.s);
 const capM = k => { const n = A.MESES_L[+k.slice(5, 7) - 1] || ''; return n.charAt(0).toUpperCase() + n.slice(1) + ' ' + k.slice(0, 4); };
 const dotTxt = (w, x, s) => {
   const st = s.st, ct = s.ct;
-  if (w === 'e') return { nd: 'sin fechas del proyecto; ponlas en Datos de la venta', ok: ct.historic ? 'entregado (venta de la hoja)' : 'entregado' + (x.src === 'capturado' ? '' : ' · estimado por fechas'), part: `${x.pct}%` + (x.src === 'capturado' ? ' según el cierre' : ' · estimado por fechas'), bad: `atrasado: ${x.pct}% y terminaba el ${A.fmtDate(ct.end_date)}`, todo: 'sin empezar' + (ct.start_date ? ' · inicia ' + A.fmtDate(ct.start_date) : '') }[x.k];
+  if (w === 'e') return { nd: 'sin fechas del proyecto; ponlas en Editar venta', ok: ct.historic ? 'entregado (venta de la hoja)' : 'entregado' + (x.src === 'capturado' ? '' : ' · estimado por fechas'), part: `${x.pct}%` + (x.src === 'capturado' ? ' según el cierre' : ' · estimado por fechas'), bad: `atrasado: ${x.pct}% y terminaba el ${A.fmtDate(ct.end_date)}`, todo: 'sin empezar' + (ct.start_date ? ' · inicia ' + A.fmtDate(ct.start_date) : '') }[x.k];
   if (w === 'f') return { na: 'no aplica (venta sin factura)', ok: 'facturado completo', part: `${A.fmtPct(st.pctBilled)} · faltan ${$(st.unbilled)} sin IVA`, bad: `${st.days} días sin facturar · ${$(st.unbilled)} sin IVA`, todo: `sin facturar · ${$(st.unbilled)} sin IVA` }[x.k];
   return { ok: 'cobrado completo', part: `${A.fmtPct(st.pctPaid)} · faltan ${$(st.balance)}`, bad: `vencido${x.days ? ` hace ${x.days} ${x.days === 1 ? 'día' : 'días'}` : ''} · ${$(st.balance)}`, todo: `por cobrar ${$(st.balance)}` }[x.k];
 };
 const dotEl = (w, x, s) => { const t = DOTL[w] + ': ' + dotTxt(w, x, s); return `<span class="dot ${x.k}" role="img" aria-label="${e(t)}" data-tip="${e(t)}"></span>`; };
 const dotW = (w, x, s) => `<span class="dw"><i aria-hidden="true">${w.toUpperCase()}</i>${dotEl(w, x, s)}</span>`;
-const prow = (x, hist) => { const s = x.s, d = x.d; return `<button type="button" class="prow${hist ? ' h' : ''}" data-act="saleOpen" data-id="${e(s.ct.id)}">${hist ? `<span class="pd"><b>${e(s.ct.folio || '')}</b> ${e(A.fmtDate(s.ct.contracted_at))}</span>` : ''}<span class="pn"><b>${e(s.acc.name || 'Cuenta')}</b><span class="muted"> · ${e(saleSub(s))}</span></span><span class="pl">${lineTag(s.line)}</span><span class="pv">${$(s.ct.value_net)}</span><span class="pdots">${dotW('e', d.e, s)}${dotW('f', d.f, s)}${dotW('c', d.c, s)}</span><span class="pb${d.c.k === 'bad' ? ' bad' : ''}">${s.st.balance > 1 ? $(s.st.balance) : '<span class="muted">—</span>'}</span></button>`; };
+const prow = (x, hist) => { const s = x.s, d = x.d; return `<button type="button" class="prow${hist ? ' h' : ''}" data-act="saleOpen" data-id="${e(s.ct.id)}">${hist ? `<span class="pd"><b>${e(s.ct.folio || '')}</b> ${e(A.fmtDate(s.ct.contracted_at))}</span>` : ''}<span class="pn">${hist ? '' : ptag(s)}<b>${e(s.acc.name || 'Cuenta')}</b> · <span class="pname">${e(saleTitle(s))}</span>${s.ct.end_user ? `<span class="muted"> para ${e(s.ct.end_user)}</span>` : ''}</span><span class="pl">${lineTag(s.line)}</span><span class="pv">${$(s.ct.value_net)}</span><span class="pdots">${dotW('e', d.e, s)}${dotW('f', d.f, s)}${dotW('c', d.c, s)}</span><span class="pb${d.c.k === 'bad' ? ' bad' : ''}">${s.st.balance > 1 ? $(s.st.balance) : '<span class="muted">—</span>'}</span></button>`; };
 const phead = hist => `<div class="prow phead${hist ? ' h' : ''}" aria-hidden="true">${hist ? '<span class="pd">Folio · fecha</span>' : ''}<span class="pn">Cliente · proyecto</span><span class="pl">Línea</span><span class="pv">Neto</span><span class="pdots"><span class="dw" title="Entregado">E</span><span class="dw" title="Facturado">F</span><span class="dw" title="Cobrado">C</span></span><span class="pb">Por cobrar</span></div>`;
 const pgroup = (k, xs) => `<div class="pgh"><b>${e(k ? capM(k) : 'Sin fecha')}</b><span>${xs.length} ${xs.length === 1 ? 'proyecto' : 'proyectos'} · ${$(A.sum(xs.map(x => +x.s.ct.value_net || 0)))}</span></div>`;
 const kt = (k, v, s, cls) => `<div class="kt"><span class="k">${e(k)}</span><span class="v">${v}</span>${s ? `<span class="s${cls ? ' ' + cls : ''}">${s}</span>` : ''}</div>`;
@@ -103,6 +107,8 @@ A.saleDrawer = function (M, fin, id) {
   const pays = fin.pays.filter(p => p.contract_id === ct.id).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   const exps = fin.exps.filter(x => x.contract_id === ct.id || (ct.opportunity_id && x.opportunity_id === ct.opportunity_id));
   const hoja = invs.some(i => i.source === 'hoja' && i.status !== 'cancelada');
+  const liveInv = invs.filter(i => i.status !== 'cancelada'), retT = Math.round(A.sum(liveInv.map(i => +i.retenciones || 0)) * 100) / 100;
+  const ivaT = Math.round((A.sum(liveInv.map(i => +i.iva || 0)) + st.unbilled * F.ivaRate(M.cfg)) * 100) / 100;
   const stat = w => `<div class="dstat">${dotEl(w, d[w], s)}<div><b>${DOTL[w]}</b><span class="small muted">${e(dotTxt(w, d[w], s))}</span></div></div>`;
   const acts = [
     st.billing !== 'efectivo' && (st.unbilled > 1 || hoja) ? `<button class="btn sm pri" data-act="uploadInvoice" data-ct="${e(ct.id)}">${I('upload')}${hoja ? 'Subir XML' : 'Subir factura'}</button>` : '',
@@ -115,9 +121,9 @@ A.saleDrawer = function (M, fin, id) {
   const payRow = p => `<div class="li"><div class="bd"><b class="num">${$(p.amount)}</b><span class="small muted">${e(A.fmtDate(p.date))} · ${e(p.method || '')}${p.source && p.source !== 'manual' ? ' · ' + e(p.source === 'complemento' ? 'complemento de pago' : p.source) : ''}</span></div></div>`;
   const expRow = x => `<div class="li"><div class="bd"><b class="num">${$(F.expCost(x))}</b><span class="small muted">${e(x.concept || x.category || 'Costo')} · ${e(A.fmtDate(x.date))}</span></div></div>`;
   return `<div class="dov" data-act="saleClose"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dr-t">
-    <div class="dr-h"><div><p class="small muted">${lineTag(s.line)} ${ct.folio ? `Folio <b>${e(ct.folio)}</b> · ` : ''}Vendida ${e(A.fmtDate(ct.contracted_at))}</p><h2 id="dr-t">${e(s.acc.name || 'Cuenta')}</h2><p class="small">${e(saleTitle(s))}</p></div><button type="button" class="btn ghost icon" id="dr-x" data-act="saleClose" aria-label="Cerrar">${I('x')}</button></div>
+    <div class="dr-h"><div><p class="small muted">${ptag(s)}${lineTag(s.line)} Vendida ${e(A.fmtDate(ct.contracted_at))}</p><h2 id="dr-t">${e(saleTitle(s))}</h2><p class="small"><b>${e(s.acc.name || 'Cuenta')}</b>${ct.end_user ? ` · para ${e(ct.end_user)}` : ''}</p></div><button type="button" class="btn ghost icon" id="dr-x" data-act="saleClose" aria-label="Cerrar">${I('x')}</button></div>
     <div class="dr-b">
-      <dl class="kv">${ct.end_user ? `<dt>Usuario</dt><dd>${e(ct.end_user)}</dd>` : ''}<dt>Neto</dt><dd class="num">${$(ct.value_net)}</dd><dt>Facturación</dt><dd>${st.billing === 'efectivo' ? 'Sin factura (cobro directo)' : `Con factura · crédito ${st.credit} días`}</dd><dt>Por cobrar</dt><dd class="num"><b class="${d.c.k === 'bad' ? 'neg' : ''}">${$(st.balance)}</b></dd></dl>
+      <dl class="kv">${ct.end_user ? `<dt>Usuario</dt><dd>${e(ct.end_user)}</dd>` : ''}<dt>Neto</dt><dd class="num">${$(ct.value_net)}</dd>${st.billing !== 'efectivo' ? `<dt>IVA</dt><dd class="num">${$(ivaT)}</dd>${retT ? `<dt>Retenciones</dt><dd class="num">−${$(retT)} <span class="tiny muted">según XML</span></dd>` : ''}<dt>Total</dt><dd class="num"><b>${$(st.expected)}</b></dd>` : ''}<dt>Facturación</dt><dd>${st.billing === 'efectivo' ? 'Sin factura (cobro directo)' : `Con factura · crédito ${st.credit} días`}</dd><dt>Por cobrar</dt><dd class="num"><b class="${d.c.k === 'bad' ? 'neg' : ''}">${$(st.balance)}</b></dd></dl>
       <div class="dstats">${stat('e')}${stat('f')}${stat('c')}</div>
       <div class="dr-acts">${acts}</div>
       ${st.billing !== 'efectivo' || invs.length ? `<div><h3>Facturas</h3>${invs.length ? `<div class="list">${invs.map(invRow).join('')}</div>` : '<p class="small muted">Sin facturas todavía.</p>'}</div>` : ''}
@@ -253,11 +259,11 @@ A.cfdiPreview = function (fin, c, xmlName, pdfName, ctPre) {
   const ym = (c.fecha || '').slice(0, 7);
   const all = fin.sales.filter(s => !s.ct.historic ? s.st.billing !== 'efectivo' : F.histRef(fin, s.ct) !== null && Math.abs(A.diffDays((s.ct.contracted_at || '') || c.fecha, c.fecha)) <= 62);
   const sel = ctPre || (cands[0] && cands[0].s.ct.id) || '';
-  const opts = [...cands.map(x => x.s), ...all.filter(s => !cands.some(x => x.s === s))].map(s => `<option value="${e(s.ct.id)}" ${s.ct.id === sel ? 'selected' : ''}>${e((s.acc.name || '') + ' · ' + (s.opp.name || ''))} ${s.ct.historic ? ` · hoja ${$(F.histRef(fin, s.ct))} · ${e(A.fmtDate(s.ct.contracted_at))}` : ` · por facturar ${$(s.st.unbilled)}`}${(cands.find(x => x.s === s) || {}).why ? ' · coincide: ' + cands.find(x => x.s === s).why.join(', ') : ''}</option>`).join('');
+  const opts = [...cands.map(x => x.s), ...all.filter(s => !cands.some(x => x.s === s))].map(s => `<option value="${e(s.ct.id)}" ${s.ct.id === sel ? 'selected' : ''}>${e(A.projLabel(s))} ${s.ct.historic ? ` · hoja ${$(F.histRef(fin, s.ct))} · ${e(A.fmtDate(s.ct.contracted_at))}` : ` · por facturar ${$(s.st.unbilled)}`}${(cands.find(x => x.s === s) || {}).why ? ' · coincide: ' + cands.find(x => x.s === s).why.join(', ') : ''}</option>`).join('');
   return warn + (dup ? `<div class="banner bad" style="margin:0">${I('alert')}<div>Esta factura ya está registrada (mismo UUID). No se duplicará.</div></div>` : '')
   + `<div class="card flat"><div class="card-h"><h3>${I('file')}Factura ${e([c.serie, c.folio].filter(Boolean).join('-') || '')}</h3><span class="tiny muted">${e(xmlName || '')}${pdfName ? ' + ' + e(pdfName) : ' · sin PDF'}</span></div>
     <dl class="kv"><dt>Cliente</dt><dd>${e(c.receptor.nombre)} <span class="muted small">${e(c.receptor.rfc)}</span></dd><dt>Fecha</dt><dd>${e(A.fmtDate(c.fecha))}</dd><dt>Subtotal</dt><dd class="num">${$(c.subtotal)}</dd><dt>IVA</dt><dd class="num">${$(c.iva)}</dd>${c.retenciones ? `<dt>Retenciones</dt><dd class="num">−${$(c.retenciones)} <span class="small muted">te las retiene el cliente</span></dd>` : ''}<dt>Total a cobrar</dt><dd class="num"><b>${$(c.total)}</b></dd><dt>Método</dt><dd>${e(c.metodo || '—')} ${c.metodo === 'PPD' ? '<span class="small muted">· se cobra después: sube el complemento de pago cuando llegue</span>' : c.metodo === 'PUE' ? '<span class="small muted">· pago en una sola exhibición</span>' : ''}</dd><dt>UUID</dt><dd class="tiny">${e(c.uuid || '')}</dd></dl></div>
-  <div class="fgrid"><label class="field full"><span>¿A qué venta corresponde?</span><select name="contract_id"><option value="">— Elegir —</option>${opts}</select><small class="hint">${cands.length ? 'Sugerida por RFC, nombre y monto pendiente. Confirma.' : 'Sin coincidencia automática: elige la venta.'}</small></label>
+  <div class="fgrid"><label class="field full"><span>¿A qué proyecto corresponde?</span><select name="contract_id"><option value="">— Elegir —</option>${opts}</select><small class="hint">${cands.length ? 'Sugerida por RFC, nombre y monto pendiente. Confirma.' : 'Sin coincidencia automática: elige la venta.'}</small></label>
   ${c.metodo === 'PUE' ? `${f('Ya me pagaron', 'paid', false, { type: 'check', text: 'Registrar el cobro del total ahora' })}${f('Fecha del cobro', 'paid_at', c.fecha, { type: 'date', max: A.today() })}${fin.accts.length > 1 ? f('Cuenta', 'account_id', fin.accts[0].id, { type: 'select', options: fin.accts.map(a => ({ k: a.id, name: a.name })) }) : ''}` : ''}</div>`;
 };
 A.act.cancelInvoice = d => U.modal({ title: 'Marcar factura como cancelada', sub: 'La venta regresa a «sin facturar» por ese monto. Los cobros ya registrados no se borran.', body: '<p class="small">¿Se canceló ante el SAT? Usa esto solo cuando la cancelación esté hecha.</p>', submit: 'Marcar cancelada', onSubmit: () => res(A.ops.cancelInvoice(d.id), 'Factura marcada como cancelada') });
@@ -266,12 +272,12 @@ A.act.delPayment = d => U.modal({ title: 'Eliminar cobro', sub: 'Úsalo solo par
 /* ---------- cobro manual ---------- */
 A.act.newPayment = d => {
   const fin = F.model(M());
-  const sales = fin.sales.filter(s => s.st.k !== 'cobrada' || s.ct.id === d.ct);
+  const sales = projOrder(fin, M().today).filter(s => s.st.k !== 'cobrada' || s.ct.id === d.ct);
   const ct = d.ct || (sales[0] && sales[0].ct.id) || '';
   const invOpts = id => fin.invs.filter(i => i.contract_id === id && i.status !== 'cancelada' && fin.invState(i).balance > 0).map(i => ({ k: i.id, name: `${invLabel(i)} · saldo ${$(fin.invState(i).balance)}` }));
   U.modal({
     title: 'Registrar cobro', sub: 'Dinero que ya entró. Para facturas PPD, mejor sube el complemento de pago.',
-    body: `<div class="fgrid"><label class="field full"><span>Venta</span><select name="contract_id" data-ct>${sales.map(s => `<option value="${e(s.ct.id)}" ${s.ct.id === ct ? 'selected' : ''}>${e((s.acc.name || '') + ' · ' + (s.opp.name || ''))} · saldo ${$(s.st.balance)}</option>`).join('')}</select></label>
+    body: `<div class="fgrid"><label class="field full"><span>Proyecto</span><select name="contract_id" data-ct>${sales.map(s => `<option value="${e(s.ct.id)}" ${s.ct.id === ct ? 'selected' : ''}>${e(A.projLabel(s))} · saldo ${$(s.st.balance)}</option>`).join('')}</select></label>
       <label class="field full"><span>Factura <em>(opcional)</em></span><select name="invoice_id" data-inv>${U.opt(invOpts(ct), d.inv || '', '— Sin factura / anticipo —')}</select></label>
       ${f('Monto cobrado (MXN)', 'amount', null, { type: 'number', min: 0, step: '0.01', req: true })}${f('Fecha', 'date', A.today(), { type: 'date', max: A.today(), req: true })}
       ${f('Forma', 'method', 'Transferencia', { type: 'select', options: ['Transferencia', 'Efectivo', 'Tarjeta', 'Cheque', 'Otro'] })}${fin.accts.length ? f('Cuenta', 'account_id', fin.accts[0].id, { type: 'select', options: fin.accts.map(a => ({ k: a.id, name: a.name })) }) : ''}</div>`,
@@ -302,6 +308,7 @@ A.act.editSale = d => {
   const ct = S().get('contracts', d.id); if (!ct) return;
   const m = M(), fin = F.model(m), s = fin.sales.find(x => x.ct.id === d.id) || { ct, opp: {}, acc: {} };
   const v0 = F.estVariable(ct), rate = F.ivaRate(cfg()), title0 = saleTitle(s);
+  const tot0 = ct.price_total != null ? +ct.price_total : F.billing(ct) === 'efectivo' ? +ct.value_net || 0 : Math.round((+ct.value_net || 0) * (1 + rate) * 100) / 100;
   const realNet = A.sum(fin.invs.filter(i => i.contract_id === ct.id && i.source !== 'hoja' && i.status !== 'cancelada').map(i => +i.subtotal || 0));
   const accs = m.accounts.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(a => ({ k: a.id, name: a.name }));
   U.modal({
@@ -309,9 +316,9 @@ A.act.editSale = d => {
     body: `<div class="fgrid">
       ${f('Cliente (quien te paga)', 'account_id', ct.account_id, { type: 'select', options: accs, req: true, hint: '¿No aparece? Créalo en Cuentas.' })}
       ${f('Usuario', 'end_user', ct.end_user || '', { type: 'short', ph: 'Interceramic', opt: true, hint: 'Para quién fue el trabajo, si no es quien te paga.' })}
-      ${f('Concepto', 'concept', title0, { type: 'short' })}
+      ${f('Nombre del proyecto', 'concept', title0, { type: 'short', hint: 'Cómo lo ubicas: p. ej. CORE FrontLine fase 2.' })}
       ${f('Línea', 'line', ct.line || 'arewa', { type: 'select', options: A.LINES })}
-      ${f('Neto sin IVA (MXN)', 'value_net', String(+ct.value_net || 0), { type: 'number', min: 0, step: '0.01', req: true })}
+      ${f('Total que te pagan (MXN)', 'total', String(tot0), { type: 'number', min: 0, step: '0.01', req: true, hint: 'Con IVA si lleva factura. Abajo ves el desglose.' })}
       ${f('Facturación', 'billing', F.billing(ct), { type: 'select', options: [{ k: 'factura', name: 'Con factura (CFDI)' }, { k: 'efectivo', name: 'Sin factura (cobro directo)' }] })}</div>
       <p class="es-prev" id="es-prev"></p>
       <p class="tiny muted">${realNet ? `Ya hay ${$(realNet)} facturados sin IVA. Eso queda como lo dice el XML; este neto solo ajusta lo que falta facturar.` : 'Se calcula con IVA. Cuando subas el XML, sus importes y retenciones reales reemplazan este cálculo.'}</p>
@@ -320,11 +327,12 @@ A.act.editSale = d => {
       ${f('Inicio del proyecto', 'start_date', ct.start_date, { type: 'date' })}${f('Fin del proyecto', 'end_date', ct.end_date, { type: 'date' })}
       ${f('Tus horas estimadas', 'est_hours', v0.hours, { type: 'number', min: 0, step: '0.5' })}${f('Variable estimada (MXN)', 'est_variable', v0.value, { type: 'number', min: 0, step: '100', hint: 'Horas × tarifario. Vacío = N/D.' })}</div></details>`,
     init: form => {
-      const upd = () => { const n = A.num(form.elements.value_net.value) || 0, ef = form.elements.billing.value === 'efectivo'; form.querySelector('#es-prev').innerHTML = ef ? `A cobrar: <b>${$(n)}</b> · sin IVA` : `Con IVA: <b>${$(Math.round(n * (1 + rate) * 100) / 100)}</b> · IVA ${$(Math.round(n * rate * 100) / 100)}`; };
+      const upd = () => { const T = A.num(form.elements.total.value) || 0, ef = form.elements.billing.value === 'efectivo', n = ef ? T : Math.round(T / (1 + rate) * 100) / 100; form.querySelector('#es-prev').innerHTML = ef ? `Sin factura: el neto es el total, <b>${$(T)}</b>` : `Neto <b>${$(n)}</b> · IVA ${$(Math.round((T - n) * 100) / 100)}`; };
       form.addEventListener('input', upd); form.addEventListener('change', upd); upd();
     },
     onSubmit: v => {
       if (!ct.concept && (v.concept || '').trim() === title0) delete v.concept;
+      if (v.total !== null && Math.abs(+v.total - tot0) < 0.005 && v.billing === F.billing(ct)) delete v.total;
       const r = A.ops.saveSale(d.id, v);
       return res(r, r.ok && r.warn ? 'Venta guardada. ' + r.warn : 'Venta actualizada');
     },
@@ -352,6 +360,7 @@ A.act.delSale = d => {
 A.V.gastos = function (M) {
   A.after = A.bindIvaCalc;
   const fin = F.model(M), key = A.finMonth(), m = fin.month(key), c = M.cfg.fin;
+  const saleById = Object.fromEntries(fin.sales.map(x => [x.ct.id, x]));
   const a = key + '-01', b = A.monthEnd(a);
   const kind = A.fa('gKind'), catF = A.fa('gCat');
   const xs = fin.exps.filter(x => A.inRange(x.date, a, b) && (!kind.length || kind.includes(x.kind || 'estructura')) && (!catF.length || catF.includes(x.category))).sort((x, y) => (y.date || '').localeCompare(x.date || ''));
@@ -363,7 +372,7 @@ A.V.gastos = function (M) {
   + `<div class="card"><div class="stats">${kpi('Presupuesto de estructura', $(c.structureBudget), 'mensual')}${kpi('Gastado', $(m.estructura), A.fmtPct(m.budgetUse) + ' del presupuesto')}${kpi('Disponible', `<span class="${left < 0 ? 'neg' : ''}">${$(left)}</span>`, left < 0 ? 'te pasaste' : 'para el resto del mes')}${kpi('Costos externos de proyectos', $(m.costosExternos), 'facilitadores, materiales, viáticos')}${kpi('IVA de tus gastos', $(ivaAcr), 'acreditable · confírmalo con tu contadora')}</div>${meter(m.budgetUse, m.budgetUse > 1 ? 'bad' : m.budgetUse > 0.85 ? 'warn' : '')}</div>
   <div class="grid g-side sec"><div>
     ${U.fbar({ id: 'gas', items: [{ k: 'gKind', label: 'Tipo', options: [{ k: 'estructura', name: 'Estructura' }, { k: 'directo', name: 'Costo de proyecto' }] }, { k: 'gCat', label: 'Categoría', options: [...c.expenseCats, ...c.directCats.filter(x => !c.expenseCats.includes(x))] }] })}
-    <div class="card">${xs.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>Fecha</th><th>Concepto</th><th>Categoría</th><th>Tipo</th><th class="r">Sin IVA</th><th class="r">IVA</th><th class="r">Total</th><th></th></tr></thead><tbody>${xs.map(x => `<tr><td class="nowrap">${e(A.fmtDate(x.date))}</td><td><b>${e(x.concept || x.category)}</b>${x.supplier ? `<br><span class="tiny muted">${e(x.supplier)}</span>` : ''}${x.opportunity_id ? `<br><a class="tiny" href="#opp-${e(x.opportunity_id)}">${e((M.oppById[x.opportunity_id] || {}).name || 'proyecto')}</a>` : ''}</td><td>${e(x.category || '')}</td><td><span class="tag">${x.kind === 'directo' ? 'proyecto' : 'estructura'}</span>${x.has_invoice ? ' <span class="tag">con factura</span>' : ''}</td><td class="r">${$(x.subtotal)}</td><td class="r">${x.iva ? $(x.iva) : '—'}</td><td class="r"><b>${$(x.total)}</b></td><td><button class="btn sm ghost icon" data-act="newExpense" data-id="${e(x.id)}" aria-label="Editar">${I('edit')}</button></td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${I('layers')}<b>Sin gastos en ${e(A.monthLabel(key))}</b></div>`}</div></div>
+    <div class="card">${xs.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>Fecha</th><th>Concepto</th><th>Categoría</th><th>Tipo</th><th class="r">Sin IVA</th><th class="r">IVA</th><th class="r">Total</th><th></th></tr></thead><tbody>${xs.map(x => `<tr><td class="nowrap">${e(A.fmtDate(x.date))}</td><td><b>${e(x.concept || x.category)}</b>${x.supplier ? `<br><span class="tiny muted">${e(x.supplier)}</span>` : ''}${x.contract_id && saleById[x.contract_id] ? `<br><button type="button" class="lnk tiny" data-act="saleGo" data-id="${e(x.contract_id)}">${e(A.projLabel(saleById[x.contract_id]))}</button>` : x.opportunity_id ? `<br><a class="tiny" href="#opp-${e(x.opportunity_id)}">${e((M.oppById[x.opportunity_id] || {}).name || 'proyecto')}</a>` : ''}</td><td>${e(x.category || '')}</td><td><span class="tag">${x.kind === 'directo' ? 'proyecto' : 'estructura'}</span>${x.has_invoice ? ' <span class="tag">con factura</span>' : ''}</td><td class="r">${$(x.subtotal)}</td><td class="r">${x.iva ? $(x.iva) : '—'}</td><td class="r"><b>${$(x.total)}</b></td><td><button class="btn sm ghost icon" data-act="newExpense" data-id="${e(x.id)}" aria-label="Editar">${I('edit')}</button></td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${I('layers')}<b>Sin gastos en ${e(A.monthLabel(key))}</b></div>`}</div></div>
   <div class="grid" style="align-content:start">
     <div class="card"><div class="card-h"><h3>${I('layers')}Estructura por categoría</h3></div>${CH.bars(Object.entries(byCat).map(([k, v]) => ({ name: k, v: A.sum(v.map(F.expCost)), label: $s(A.sum(v.map(F.expCost))) })).sort((x, y) => y.v - x.v))}</div>
     <div class="card" data-ivacalc><div class="card-h"><h3>${I('zap')}Calculadora de IVA</h3><span class="small muted">${A.fmtPct(M.cfg.ivaRate)}</span></div>
@@ -382,14 +391,15 @@ A.bindIvaCalc = function () {
 A.act.newExpense = d => {
   const x = d.id ? S().get('expenses', d.id) : { date: A.today(), kind: 'estructura', has_invoice: true };
   const c = cfg().fin, m = M();
-  const projects = m.contracts.map(ct => ({ k: ct.opportunity_id, name: `${U.accName(m, ct.account_id)} · ${(m.oppById[ct.opportunity_id] || {}).name || ''}` }));
+  const finM = F.model(m), projects = projOrder(finM, m.today).map(s => ({ k: s.ct.id, name: A.projLabel(s) }));
+  const ctSel = x.contract_id || ((m.contracts.find(c => x.opportunity_id && c.opportunity_id === x.opportunity_id) || {}).id) || '';
   U.modal({
     title: x.id ? 'Editar gasto' : 'Registrar gasto', sub: 'Elige tipo y categoría; el IVA se calcula solo. Opcional: sube el XML del proveedor y se llena solo.',
     body: `<label class="drop sm"><input type="file" accept=".xml,text/xml" data-xml>${I('upload')}<span><b>XML del proveedor</b> <span class="small muted">(opcional)</span></span></label><div data-xprev></div>
     <div class="fgrid">
       ${f('Tipo', 'kind', x.kind || 'estructura', { type: 'select', options: [{ k: 'estructura', name: 'Estructura (operación de Arewá)' }, { k: 'directo', name: 'Costo de un proyecto' }] })}
       ${f('Categoría', 'category', x.category, { type: 'select', options: [...c.expenseCats, ...c.directCats.filter(z => !c.expenseCats.includes(z))], empty: '— Elegir —', req: true })}
-      <div class="full" data-proj ${x.kind === 'directo' ? '' : 'hidden'}>${f('Proyecto', 'opportunity_id', x.opportunity_id, { type: 'select', options: projects, empty: '— Elegir —' })}</div>
+      <div class="full" data-proj ${x.kind === 'directo' ? '' : 'hidden'}>${f('Proyecto', 'contract_id', ctSel, { type: 'select', options: projects, empty: '— Elegir —' })}</div>
       ${f('Concepto', 'concept', x.concept, { type: 'short', opt: true, ph: 'p. ej. Canva anual' })}${f('Proveedor', 'supplier', x.supplier, { type: 'short', opt: true })}
       ${f('Fecha', 'date', x.date, { type: 'date', req: true })}${f('Con factura', 'has_invoice', x.has_invoice !== false, { type: 'check', text: 'Tiene CFDI a nombre de Arewá (IVA acreditable)' })}
       ${f('Total pagado (con IVA)', 'total', x.total, { type: 'number', min: 0, step: '0.01', hint: 'Captura el total; el subtotal y el IVA se calculan.' })}${f('Subtotal (sin IVA)', 'subtotal', x.subtotal, { type: 'number', min: 0, step: '0.01', opt: true })}
@@ -408,7 +418,7 @@ A.act.newExpense = d => {
         box.innerHTML = `<div class="banner demo" style="margin:0">${I('checkc')}<div>Leído: ${e(c2.emisor.nombre)} · ${$(c2.total)} (IVA ${$(c2.iva)}) · ${e(A.fmtDate(c2.fecha))}</div></div>`;
       });
     },
-    onSubmit: v => { if (v.kind === 'directo' && !v.opportunity_id) return { ok: false, errors: ['Un costo de proyecto va ligado a su proyecto.'] }; if (v.kind !== 'directo') v.opportunity_id = null; return res(A.ops.addExpense(Object.assign({}, x, v, { uuid: v.uuid || null })), 'Gasto guardado'); },
+    onSubmit: v => { if (v.kind === 'directo' && !v.contract_id) return { ok: false, errors: ['Un costo de proyecto va ligado a su proyecto.'] }; if (v.kind !== 'directo') { v.contract_id = null; v.opportunity_id = null; } else v.opportunity_id = (S().get('contracts', v.contract_id) || {}).opportunity_id || null; return res(A.ops.addExpense(Object.assign({}, x, v, { uuid: v.uuid || null })), 'Gasto guardado'); },
   });
 };
 A.act.delExpense = d => { S().remove('expenses', d.id, 'eliminar gasto'); U.closeModal(); U.toast('Gasto eliminado'); };

@@ -275,15 +275,17 @@ O.ensureFolios = function () {
 O.saveSale = function (ctId, d) {
   const ct = S().get('contracts', ctId); if (!ct) return err('Venta no encontrada');
   const errs = [];
-  const net = d.value_net === undefined ? +ct.value_net || 0 : A.num(d.value_net);
-  if (net === null || net < 0) errs.push('Escribe el neto sin IVA (puede ser 0).');
+  let net, T = null;
+  if (d.total !== undefined) { T = A.num(d.total); const b0 = d.billing || F.billing(ct); net = T === null ? null : b0 === 'efectivo' ? T : r2(T / (1 + F.ivaRate(S().cfg))); }
+  else net = d.value_net === undefined ? +ct.value_net || 0 : A.num(d.value_net);
+  if (net === null || net < 0) errs.push(d.total !== undefined ? 'Escribe el total (puede ser 0).' : 'Escribe el neto sin IVA (puede ser 0).');
   const accId = d.account_id || ct.account_id;
   if (!accId || !S().get('accounts', accId)) errs.push('Elige el cliente que te paga.');
   const sd = d.start_date !== undefined ? d.start_date : ct.start_date, ed = d.end_date !== undefined ? d.end_date : ct.end_date;
   if (sd && ed && ed < sd) errs.push('La fecha de fin no puede ser anterior al inicio.');
   if (errs.length) return err(errs);
   const rate = F.ivaRate(S().cfg), billing = d.billing || F.billing(ct);
-  const ch = { account_id: accId, value_net: r2(net) };
+  const ch = Object.assign({ account_id: accId, value_net: r2(net) }, T !== null ? { price_total: r2(T) } : {});
   for (const k of ['concept', 'end_user']) if (d[k] !== undefined) ch[k] = String(d[k] || '').trim() || null;
   for (const k of ['billing', 'start_date', 'end_date', 'line', 'est_hours', 'est_variable']) if (d[k] !== undefined) ch[k] = d[k] === '' ? null : d[k];
   if (d.credit_days !== undefined) ch.credit_days = d.credit_days === null || d.credit_days === '' ? null : +d.credit_days;

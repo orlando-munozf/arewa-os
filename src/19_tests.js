@@ -321,6 +321,22 @@ t('Editar venta: neto ajusta la factura estimada, cliente mueve facturas y avisa
   ok(r.ok && /nota de crédito/.test(r.warn), 'Avisa nota de crédito');
   ok(!A.ops.saveSale(ct.id, { value_net: '-5' }).ok, 'Neto negativo no');
 }));
+t('Ganar con el total: el neto sale del total, quien paga es la cuenta y la oportunidad queda como usuario', () => A.withTestStore(S => {
+  const o = mkOpp(S, { stage: 's05', next_step: 'x', next_step_due: '2027-02-12', next_step_owner: 'O', expected_close: '2027-03-01' });
+  const socio = mkAcc(S, 'Celiderh Servicios');
+  ok(!A.ops.win(o.id, { at: '2027-02-09', acceptance_doc: 'WhatsApp por escrito', total: null, no_proposal_reason: 'Venta directa' }).ok, 'Sin total no cierra');
+  const r = A.ops.win(o.id, { at: '2027-02-09', acceptance_doc: 'WhatsApp por escrito', total: 5800, billing: 'factura', payer_id: socio.id, no_proposal_reason: 'Venta directa' });
+  ok(r.ok);
+  const ct = S.get('contracts', r.contract.id), fin = A.fin.model(S.model()), s = fin.sales.find(x => x.ct.id === ct.id);
+  eq([ct.value_net, ct.price_total, ct.account_id, ct.end_user, !!ct.folio], [5000, 5800, socio.id, 'Cuenta prueba', true]);
+  eq(s.st.expected, 5800, 'Por cobrar = total capturado');
+  const o2 = mkOpp(S, { stage: 's05', next_step: 'x', next_step_due: '2027-02-12', next_step_owner: 'O', expected_close: '2027-03-01' });
+  const r2 = A.ops.win(o2.id, { at: '2027-02-09', acceptance_doc: 'Correo', total: 3000, billing: 'efectivo', concept: 'CORE FrontLine fase 2', no_proposal_reason: 'Venta directa' });
+  eq(S.get('contracts', r2.contract.id).concept, 'CORE FrontLine fase 2', 'Nombre del proyecto al cerrar');
+  eq([S.get('contracts', r2.contract.id).value_net, S.get('contracts', r2.contract.id).end_user], [3000, null], 'Sin factura: neto = total; mismo cliente, sin usuario');
+  ok(A.ops.saveSale(r2.contract.id, { total: '3480', billing: 'factura' }).ok);
+  eq(S.get('contracts', r2.contract.id).value_net, 3000, 'Editar con total y factura: neto = total ÷ 1.16');
+}));
 t('Eliminar venta: sin movimientos directo; con cobros pide confirmar y la oportunidad regresa al embudo', () => A.withTestStore(S => {
   const ct = mkSale(S, { value_net: 30000 });
   A.ops.addPayment({ contract_id: ct.id, amount: 1000, date: '2027-02-05' });

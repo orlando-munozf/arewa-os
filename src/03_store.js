@@ -399,7 +399,14 @@ O.win = function (oppId, d) {
   const e = [];
   if (!(d.acceptance_doc || '').trim()) e.push('Ganado exige aceptación documentada (contrato, OC u otra aceptación según política). Un sí verbal no basta.');
   if (!d.at || d.at > A.today()) e.push('Fecha de contratación no válida.');
-  const v = A.num(d.value_net); if (v === null || v <= 0) e.push('Registra el importe neto atribuible a Arewá (sin IVA).');
+  /* se captura el total que te van a pagar; el neto sale de ahí (con factura: total ÷ 1.16). El XML real corrige después. */
+  const billing = d.billing || 'factura', rate = S().cfg.ivaRate || 0;
+  const T = d.total !== undefined && d.total !== null && d.total !== '' ? A.num(d.total) : null;
+  let v;
+  if (T !== null || (d.total !== undefined && d.value_net === undefined)) { if (T === null || T <= 0) e.push('Escribe el total que te van a pagar.'); v = T === null ? null : billing === 'efectivo' ? T : Math.round(T / (1 + rate) * 100) / 100; }
+  else { v = A.num(d.value_net); if (v === null || v <= 0) e.push('Registra el importe neto atribuible a Arewá (sin IVA).'); }
+  const payerId = d.payer_id || o.account_id;
+  if (!payerId || !S().get('accounts', payerId)) e.push('Elige quién te paga.');
   if (!d.proposal_id && !(d.no_proposal_reason || '').trim()) e.push('Selecciona la propuesta aceptada o justifica por qué no hubo propuesta formal.');
   if (e.length) return err(e);
   const M = S().model();
@@ -411,15 +418,19 @@ O.win = function (oppId, d) {
     contacts: links, problem: o.problem, impact: o.impact, desired_result: o.desired_result, triggers: o.triggers,
     solution: o.solution, proposal: prop ? { id: prop.id, version: prop.version, scope: prop.scope, exclusions: prop.exclusions, value_net: prop.value_net, conditions: prop.conditions, promise: prop.promise, hours: prop.hours || [] } : null,
     value_net: v, value_total: A.num(d.value_total) ?? o.value_total ?? null, partner: o.partner_name || null, partner_agreement: o.partner_agreement || null,
-    iva: Math.round(v * S().cfg.ivaRate * 100) / 100, conditions: d.conditions || (prop && prop.conditions) || null, payment_terms: d.payment_terms || null,
+    iva: billing === 'efectivo' ? 0 : Math.round(v * rate * 100) / 100, total: T, conditions: d.conditions || (prop && prop.conditions) || null, payment_terms: d.payment_terms || null,
     start_conditions: d.start_conditions || null, calendar: d.calendar || null, risks: d.risks || null, responsibles: d.responsibles || S().cfg.owner,
     promise: (prop && prop.promise) || (o.solution && o.solution.promise) || null, sales_motion: o.sales_motion, acquisition_channel: o.acquisition_channel,
   };
   if (d.start_date && d.end_date && d.end_date < d.start_date) return err('La fecha de fin del proyecto no puede ser anterior al inicio.');
   const senior = ((prop && prop.hours) || []).filter(h => h.profile === 'senior' && h.rate);
   const line = o.line || A.productLine((o.solution || {}).program) || 'arewa';
-  const contract = S().put('contracts', { id: cid, opportunity_id: oppId, account_id: o.account_id, proposal_id: prop ? prop.id : null, value_net: v, value_total: payload.value_total, contracted_at: d.at, acceptance_doc: d.acceptance_doc, payload, handoff_status: 'pendiente de proyecto', previous_contract_id: o.previous_contract_id || null,
-    line, billing: d.billing || 'factura', credit_days: d.credit_days === null || d.credit_days === undefined || d.credit_days === '' ? null : +d.credit_days, start_date: d.start_date || null, end_date: d.end_date || null,
+  /* concepto del proyecto: el nombre de la oportunidad sin el nombre del cliente al inicio */
+  const tok = x => A.normName(x || '').split(' ').filter(Boolean).sort().join(' ');
+  const parts = String(o.name || '').split(/\s+·\s+/);
+  const concept = String(d.concept || '').trim() || (parts.length > 1 && acc.name && tok(parts[0]) === tok(acc.name) ? parts.slice(1).join(' · ') : null);
+  const contract = S().put('contracts', { id: cid, opportunity_id: oppId, account_id: payerId, end_user: payerId !== o.account_id ? acc.name || null : null, concept, price_total: T, proposal_id: prop ? prop.id : null, value_net: v, value_total: payload.value_total, contracted_at: d.at, acceptance_doc: d.acceptance_doc, payload, handoff_status: 'pendiente de proyecto', previous_contract_id: o.previous_contract_id || null,
+    line, billing, credit_days: d.credit_days === null || d.credit_days === undefined || d.credit_days === '' ? null : +d.credit_days, start_date: d.start_date || null, end_date: d.end_date || null,
     est_hours: senior.length ? A.sum(senior.map(h => +h.hours)) : null, est_variable: senior.length ? A.sum(senior.map(h => h.hours * h.rate)) : null }, 'handoff');
   if (O.ensureFolios) O.ensureFolios();
   if (prop) {
@@ -428,7 +439,9 @@ O.win = function (oppId, d) {
   }
   S().patch('opportunities', oppId, { stage: 'won', status: 'ganada', closed_at: d.at, value_net: v, acceptance_doc: d.acceptance_doc, cx_moments: Object.assign({}, o.cx_moments, { continuidad: true }) }, 'cierre ganado');
   hist(oppId, o.stage, 'won', d.at, { kind: 'cierre', evidence: d.acceptance_doc, reason: null, skipped: A.STAGE_IDX[o.stage] < 6 ? A.STAGES.slice(A.STAGE_IDX[o.stage] + 1).map(s => s.id) : [] });
-  if (acc.id) S().patch('accounts', acc.id, { relation: 'Cliente activo' });
+  if (acc.id && acc.relation !== 'Socio / canal') S().patch('accounts', acc.id, { relation: 'Cliente activo' });
+  const payer = payerId !== o.account_id ? S().get('accounts', payerId) : null;
+  if (payer && (!payer.relation || payer.relation === 'Prospecto')) S().patch('accounts', payer.id, { relation: 'Cliente activo' });
   if (d.invite_cx) S().put('cx_feedback', { opportunity_id: oppId, moment: 'cierre_ganado', invited_at: A.today() });
   return { ok: true, contract };
 };

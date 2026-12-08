@@ -615,3 +615,15 @@ pre.code{background:var(--paper);border:1px solid var(--line);border-radius:10px
 .es-more summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--ink2);margin-bottom:8px}
 .prow.h{grid-template-columns:118px minmax(0,1fr) 62px 104px 84px 108px}
 .prow .pd b{font-weight:600;color:var(--ink2);margin-right:4px;font-variant-numeric:tabular-nums}
+.chipsel{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.chipsel label{position:relative;cursor:pointer}
+.chipsel input{position:absolute;opacity:0;width:1px;height:1px}
+.chipsel span{display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border:1px solid var(--line2);border-radius:999px;font-size:13px;background:var(--card);color:var(--ink2)}
+.chipsel input:checked+span{background:var(--ink);color:#fff;border-color:var(--ink)}
+.chipsel input:focus-visible+span{outline:2px solid var(--brand,#FFCF00);outline-offset:2px}
+.fgrid .full.es-prev,.fgrid p.full{grid-column:1/-1;margin:0}
+.lnk{background:none;border:0;padding:0;font:inherit;color:var(--ink2);text-decoration:underline;text-underline-offset:3px;cursor:pointer}.lnk:hover{color:var(--ink)}
+.ptag{display:inline-flex;align-items:center;height:20px;padding:0 6px;margin-right:8px;border-radius:6px;background:var(--paper);border:1px solid var(--line2);font-size:11.5px;font-weight:600;color:var(--ink2);font-variant-numeric:tabular-nums;vertical-align:1px}
+.prow .pname{color:var(--ink)}
+.dr-h .ptag{margin-right:6px}
+.lnk.tiny{font-size:12px}
