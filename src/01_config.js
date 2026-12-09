@@ -139,6 +139,8 @@ A.DEFAULT_CONFIG = {
   businessHours: { start: 9, end: 18, days: [1, 2, 3, 4, 5] },
   cxMinN: 5,
   /* encuesta de experiencia con link por contacto: {nombre}, {proyecto} y {link} se reemplazan al enviar */
+  /* Performance: mensajes para el link anónimo del grupo y el link del líder del cliente */
+  perfMsg: { group: 'Gracias por participar en {proyecto}. ¿Me regalas 2 minutos para evaluarlo? Es anónimo: {link}', leader: 'Hola {nombre}, en este link registras los indicadores de {proyecto} y lo que observas en el equipo. Guárdalo: es el mismo para cada medición. {link}' },
   cxInvite: { msg: 'Hola {nombre}, gracias por confiar en arewá para {proyecto}. Antes de arrancar, ¿me regalas 2 minutos? Quiero saber cómo viviste el proceso hasta aquí. Tu respuesta me llega directo: {link}', remindDays: 5, expiryDays: 30 },
   vfsVersion: 'vfs-exp-1 (experimental)',
   vfsWeights: { pertinence: 30, compliance: 30, clarity: 25, evidence: 15 },
@@ -280,6 +282,7 @@ A.mergeConfig = function (stored) {
   out.nine = Object.assign(A.clone(A.DEFAULT_CONFIG.nine), stored.nine || {});
   out.businessHours = Object.assign(A.clone(A.DEFAULT_CONFIG.businessHours), stored.businessHours || {});
   out.cat = Object.assign(A.clone(A.DEFAULT_CONFIG.cat), stored.cat || {});
+  out.perfMsg = Object.assign(A.clone(A.DEFAULT_CONFIG.perfMsg), stored.perfMsg || {});
   out.cxInvite = Object.assign(A.clone(A.DEFAULT_CONFIG.cxInvite), stored.cxInvite || {});
   out.cat.needs = Object.assign(A.clone(A.DEFAULT_CONFIG.cat.needs), (stored.cat || {}).needs || {});
   out.fin = Object.assign(A.clone(A.DEFAULT_CONFIG.fin), stored.fin || {});

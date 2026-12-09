@@ -13,13 +13,14 @@ A.NAV = [
   { k: 'gastos', name: 'Gastos y presupuesto', icon: 'layers', area: 'fin' },
   { k: 'resultados', name: 'Resultados', icon: 'chart', area: 'fin' }, { k: 'compensacion', name: 'Tu compensación', icon: 'user', area: 'fin' },
   { k: 'cierre', name: 'Cierre de mes', icon: 'calcheck', area: 'fin' },
+  { k: 'performance', name: 'Impacto por proyecto', icon: 'star', area: 'perf' },
   { k: 'ajustes', name: 'Ajustes', icon: 'settings', area: 'cfg' }, { k: 'alertas', name: 'Alertas', icon: 'alert', area: 'cfg' },
 ];
-A.AREAS = [{ k: 'ventas', name: 'Ventas', home: 'inicio' }, { k: 'fin', name: 'Finanzas', home: 'finanzas' }];
-A.areaOf = v => (v === 'opp' || v === 'account' ? 'ventas' : ((A.NAV.find(n => n.k === v) || {}).area || 'ventas'));
+A.AREAS = [{ k: 'ventas', name: 'Ventas', home: 'inicio' }, { k: 'fin', name: 'Finanzas', home: 'finanzas' }, { k: 'perf', name: 'Performance', home: 'performance' }];
+A.areaOf = v => (v === 'pf' ? 'perf' : v === 'opp' || v === 'account' ? 'ventas' : ((A.NAV.find(n => n.k === v) || {}).area || 'ventas'));
 // las oportunidades se enrutan como #opp-<id> para no chocar con ids que ya empiezan por "op-"
 A.go = function (v, id) { const h = id ? `${v === 'opp' ? 'opp' : 'ac'}-${id}` : v; if (location.hash !== '#' + h) location.hash = h; else A.render(); window.scrollTo(0, 0); };
-A.routeOf = () => { const h = (location.hash || '').replace(/^#/, ''); if (h.startsWith('opp-')) return { v: 'opp', id: h.slice(4) }; if (h.startsWith('ac-')) return { v: 'account', id: h.slice(3) }; if (A.NAV.some(n => n.k === h)) return { v: h }; return { v: 'inicio' }; };
+A.routeOf = () => { const h = (location.hash || '').replace(/^#/, ''); if (h.startsWith('opp-')) return { v: 'opp', id: h.slice(4) }; if (h.startsWith('ac-')) return { v: 'account', id: h.slice(3) }; if (h.startsWith('pf-')) return { v: 'pf', id: h.slice(3) }; if (A.NAV.some(n => n.k === h)) return { v: h }; return { v: 'inicio' }; };
 
 A.render = function () { cancelAnimationFrame(A._raf); A._raf = requestAnimationFrame(A._render); };
 A._render = function () {
@@ -27,7 +28,9 @@ A._render = function () {
   if (!A.S || !A.S.ready) { root.innerHTML = `<div style="display:grid;place-items:center;min-height:100vh;padding:30px;text-align:center"><div><div class="brand" style="display:inline-flex;margin-bottom:18px"><img src="logo.png" alt="arewá"></div><p class="anchor">Conectando con tu base de datos…</p><p class="muted small" style="margin-top:8px">Si tarda más de 10 segundos verás el aviso y podrás seguir trabajando.</p></div></div>`; return; }
   const ae = document.activeElement, focusId = ae && ae.id, sel = ae && ae.selectionStart;
   if (!root.querySelector('.app')) root.innerHTML = `<div class="topbar"><button class="btn icon sm" data-act="menu" aria-label="Abrir menú">${I('menu')}</button><img src="logo.png" alt="arewá"><span class="sp"></span><a class="btn icon sm bell" id="tb-bell" href="#alertas" aria-label="Alertas"></a><span class="chip ${A.S.env === 'demo' ? 'info' : 'dark'}" id="tb-env"></span></div><div class="app"><nav class="side" id="side" aria-label="Navegación principal"></nav><main class="main" id="main" tabindex="-1"></main></div><nav class="bnav" id="bnav" aria-label="Navegación inferior"></nav>`;
+  const appEl = root.querySelector('.app'); if (appEl) appEl.classList.toggle('side-min', !!U.pref.get('sideMin', false));
   const r = A.routeOf(); A.cur = r;
+  if (A.perfSync) A.perfSync().then(x => { if (x && x.n) U.toast(`Llegaron ${x.n} evaluación(es) de Performance`); }).catch(() => {});
   if (A.cxSync) A.cxSync().then(x => { if (x && x.n) U.toast(`Llegaron ${x.n} respuesta(s) de la encuesta`); }).catch(() => {});
   const M = A.S.model();
   try { A.alertCount = A.alertsVisible ? A.alertsVisible(M, false).length : 0; } catch (x) { console.error(x); A.alertCount = 0; }
@@ -39,6 +42,7 @@ A._render = function () {
   try {
     if (r.v === 'opp') html = A.V.opp(M, r.id);
     else if (r.v === 'account') html = A.V.account(M, r.id);
+    else if (r.v === 'pf') html = A.V.pf(M, r.id);
     else html = (A.V[r.v] || A.V.inicio)(M);
   } catch (err) { console.error(err); html = `<div class="banner bad">${I('alert')}<div><b>Esta vista falló al dibujarse.</b> ${e(err.message)}. Tus datos no se modificaron.</div></div>`; }
   const main = document.getElementById('main');
@@ -47,7 +51,12 @@ A._render = function () {
   A.ch.mountAll(main);
   if (A.after) { const f = A.after; A.after = null; try { f(); } catch (x) { console.error(x); } }
   if (focusId) { const el = document.getElementById(focusId); if (el) { el.focus(); try { if (sel !== null && sel !== undefined) el.setSelectionRange(sel, sel); } catch (x) {} } }
-  document.title = (r.v === 'opp' ? 'Oportunidad' : r.v === 'account' ? 'Cuenta' : (A.NAV.find(n => n.k === r.v) || {}).name || 'Inicio') + ' · Arewá OS';
+  document.title = (r.v === 'opp' ? 'Oportunidad' : r.v === 'account' ? 'Cuenta' : r.v === 'pf' ? 'Performance' : (A.NAV.find(n => n.k === r.v) || {}).name || 'Inicio') + ' · Arewá OS';
+};
+A.act.sideToggle = d => {
+  U.pref.set('sideMin', !U.pref.get('sideMin', false));
+  if (d && d.focus) { U.pref.set('sideMin', false); A.after = () => { const g = document.getElementById('gsearch'); if (g) g.focus(); }; }
+  A.render();
 };
 A.envBanner = function () {
   const S = A.S; let s = '';
@@ -65,34 +74,38 @@ A.badges = function (M) {
 A.sidebar = function (M, r) {
   const S = A.S;
   const badge = A.badges(M);
-  const cur = r.v === 'opp' ? 'pipeline' : r.v === 'account' ? 'cuentas' : r.v;
+  const cur = r.v === 'opp' ? 'pipeline' : r.v === 'account' ? 'cuentas' : r.v === 'pf' ? 'performance' : r.v;
   const area = A.areaOf(r.v) === 'cfg' ? (A.lastArea || 'ventas') : A.areaOf(r.v); A.lastArea = area;
   const synced = ['artifact', 'supabase'].includes(S.adapter.kind);
   const st = synced ? (S.adapter.pending ? 'Guardando…' : (S.adapter.kind === 'supabase' ? 'Guardado en tu base' : 'Sincronizado') + (S.savedAt ? ' · ' + A.fmtDateTime(S.savedAt).split(' ').pop() : '')) : S.adapter.label;
-  return `<div class="brand"><img src="logo.png" alt="arewá"><span>OS</span></div>
-  <div class="seg area" role="tablist" aria-label="Área">${A.AREAS.map(a => `<a role="tab" href="#${a.home}" aria-selected="${area === a.k}" data-act="nav">${a.k === 'fin' ? I('chart') : I('kanban')}${e(a.name)}</a>`).join('')}</div>
-  <div class="search"><label class="sr" for="gsearch">Buscar</label>${I('search')}<input id="gsearch" type="search" placeholder="Buscar cuenta, contacto, oportunidad" autocomplete="off" data-search value="${e(A.gq || '')}">${A.gq ? A.searchResults(M, A.gq) : ''}</div>
-  <div class="tiles">${A.NAV.filter(n => n.area === area).map(n => `<a class="tile" href="#${n.k}" ${cur === n.k ? 'aria-current="page"' : ''} data-act="nav">${I(n.icon)}<span>${e(n.name)}</span>${badge[n.k] ? `<b class="badge" aria-label="${badge[n.k]} pendientes">${badge[n.k]}</b>` : ''}</a>`).join('')}</div>
+  const ico = a => (a.k === 'fin' ? I('chart') : a.k === 'perf' ? I('star') : I('kanban'));
+  const min = !!U.pref.get('sideMin', false);
+  const tip = t => (min ? ` title="${e(t)}"` : '');
+  return `<div class="brand"><img class="brand-full" src="logo.png" alt="arewá"><img class="brand-mark" src="logo.png" alt=""><span>OS</span></div>
+  <button type="button" class="side-tg" data-act="sideToggle" aria-label="${min ? 'Mostrar barra' : 'Esconder barra'}" title="${min ? 'Mostrar barra' : 'Esconder barra'}">${I('chev')}<span>${min ? 'Mostrar' : 'Esconder barra'}</span></button>
+  <nav class="areas" aria-label="Módulo">${A.AREAS.map(a => `<a href="#${a.home}" class="area-r" ${area === a.k ? 'aria-current="true"' : ''} data-act="nav"${tip(a.name)}>${ico(a)}<span>${e(a.name)}</span></a>`).join('')}</nav>
+  <div class="search">${min ? `<button type="button" class="nav-r" data-act="sideToggle" data-focus="1" title="Buscar">${I('search')}<span>Buscar</span></button>` : `<label class="sr" for="gsearch">Buscar</label>${I('search')}<input id="gsearch" type="search" placeholder="Buscar cuenta, contacto, oportunidad" autocomplete="off" data-search value="${e(A.gq || '')}">${A.gq ? A.searchResults(M, A.gq) : ''}`}</div>
+  <nav class="navl" aria-label="Secciones">${A.NAV.filter(n => n.area === area).map(n => `<a class="nav-r" href="#${n.k}" ${cur === n.k ? 'aria-current="page"' : ''} data-act="nav"${tip(n.name)}>${I(n.icon)}<span>${e(n.name)}</span>${badge[n.k] ? `<b class="badge" aria-label="${badge[n.k]} pendientes">${badge[n.k]}</b>` : ''}</a>`).join('')}</nav>
   ${area === 'fin' ? `<div class="quick"><span class="lbl">Registrar</span>
-    <button data-act="uploadInvoice">${I('upload')}Factura (XML + PDF)</button>
-    <button data-act="newPayment">${I('plus')}Cobro</button>
-    <button data-act="newExpense">${I('plus')}Gasto</button></div>` : `<div class="quick"><span class="lbl">Registrar</span>
-    <button data-act="newLead">${I('plus')}Lead</button>
-    <button data-act="newOpp">${I('plus')}Oportunidad</button>
-    <button data-act="logActivity">${I('msgs')}Actividad o seguimiento</button></div>`}
+    <button data-act="uploadInvoice"${tip('Factura (XML + PDF)')}>${I('upload')}<span>Factura (XML + PDF)</span></button>
+    <button data-act="newPayment"${tip('Cobro')}>${I('plus')}<span>Cobro</span></button>
+    <button data-act="newExpense"${tip('Gasto')}>${I('plus')}<span>Gasto</span></button></div>` : area === 'perf' ? '' : `<div class="quick"><span class="lbl">Registrar</span>
+    <button data-act="newLead"${tip('Lead')}>${I('plus')}<span>Lead</span></button>
+    <button data-act="newOpp"${tip('Oportunidad')}>${I('plus')}<span>Oportunidad</span></button>
+    <button data-act="logActivity"${tip('Actividad o seguimiento')}>${I('msgs')}<span>Actividad o seguimiento</span></button></div>`}
   <div class="side-foot">
-    <a class="tile row" href="#alertas" ${cur === 'alertas' ? 'aria-current="page"' : ''} data-act="nav">${I('alert')}<span>Alertas</span>${A.alertCount ? `<b class="badge" aria-label="${A.alertCount} para hoy">${A.alertCount}</b>` : ''}</a>
-    <a class="tile row" href="#ajustes" ${cur === 'ajustes' ? 'aria-current="page"' : ''} data-act="nav">${I('settings')}<span>Ajustes</span></a>
-    <button class="envchip" data-act="envMenu" aria-label="Entorno de datos"><span class="dot" style="background:${S.env === 'demo' ? '#60A5FA' : '#22C55E'}"></span><span><b>${S.env === 'demo' ? 'Entorno DEMO' : 'Entorno REAL'}</b><small>${S.env === 'demo' ? 'Datos ficticios · cambiar' : 'Tus datos · cambiar'}</small></span></button>
+    <a class="tile row" href="#alertas" ${cur === 'alertas' ? 'aria-current="page"' : ''} data-act="nav"${tip('Alertas')}>${I('alert')}<span>Alertas</span>${A.alertCount ? `<b class="badge" aria-label="${A.alertCount} para hoy">${A.alertCount}</b>` : ''}</a>
+    <a class="tile row" href="#ajustes" ${cur === 'ajustes' ? 'aria-current="page"' : ''} data-act="nav"${tip('Ajustes')}>${I('settings')}<span>Ajustes</span></a>
+    <button class="envchip" data-act="envMenu" aria-label="Entorno de datos"${tip(S.env === 'demo' ? 'Entorno DEMO' : 'Entorno REAL')}><span class="dot" style="background:${S.env === 'demo' ? '#60A5FA' : '#22C55E'}"></span><span><b>${S.env === 'demo' ? 'Entorno DEMO' : 'Entorno REAL'}</b><small>${S.env === 'demo' ? 'Datos ficticios · cambiar' : 'Tus datos · cambiar'}</small></span></button>
     <div class="store-st">${I(synced ? 'db' : 'lock')}<span>${e(st)}</span></div>
     ${A.sb ? `<button class="tile row" data-act="signOut" type="button" title="${e((A.user && A.user.email) || '')}">${I('lock')}<span>Salir</span></button>` : ''}
   </div>`;
 };
 /* navegación inferior en celular: lo de todos los días + «Más» abre el menú completo */
 A.bottomNav = function (r) {
-  const cur = r.v === 'opp' ? 'pipeline' : r.v === 'account' ? 'cuentas' : r.v;
+  const cur = r.v === 'opp' ? 'pipeline' : r.v === 'account' ? 'cuentas' : r.v === 'pf' ? 'performance' : r.v;
   const area = A.areaOf(r.v) === 'cfg' ? (A.lastArea || 'ventas') : A.areaOf(r.v);
-  const items = area === 'fin'
+  const items = area === 'perf' ? [['performance', 'Impacto', 'star'], ['finanzas', 'Finanzas', 'chart'], ['inicio', 'Ventas', 'kanban']] : area === 'fin'
     ? [['finanzas', 'Proyectos', 'grid'], ['numeros', 'Números', 'zap'], ['cobranza', 'Facturas', 'file'], ['inicio', 'Ventas', 'kanban']]
     : [['inicio', 'Hoy', 'home'], ['pipeline', 'Pipeline', 'kanban'], ['agenda', 'Agenda', 'calcheck'], ['finanzas', 'Finanzas', 'chart']];
   return items.map(([k, n, ic]) => `<a href="#${k}" ${cur === k ? 'aria-current="page"' : ''} data-act="nav">${I(ic)}<span>${n}</span></a>`).join('') + `<button type="button" data-act="menu" aria-label="Más opciones">${I('menu')}<span>Más</span></button>`;

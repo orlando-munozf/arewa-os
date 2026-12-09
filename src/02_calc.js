@@ -436,7 +436,7 @@ A.buildModel = function (data, cfg, today) {
   const M = { cfg, today, _data: data };
   M.accounts = arr('accounts'); M.contacts = arr('contacts'); M.leads = arr('leads'); M.opps = arr('opportunities');
   M.acts = arr('activities'); M.tasks = arr('tasks'); M.links = arr('opp_contacts'); M.hist = arr('stage_history');
-  M.assess = arr('score_assessments'); M.props = arr('proposals'); M.cxfb = arr('cx_feedback'); M.cxInvites = arr('cx_invites'); M.frictions = arr('frictions');
+  M.assess = arr('score_assessments'); M.props = arr('proposals'); M.cxfb = arr('cx_feedback'); M.cxInvites = arr('cx_invites'); M.perfPlans = arr('perf_plans'); M.perfKpis = arr('perf_kpis'); M.perfMeasures = arr('perf_measures'); M.perfResponses = arr('perf_responses'); M.perfObs = arr('perf_obs'); M.perfLeaders = arr('perf_leaders'); M.frictions = arr('frictions');
   M.campaigns = arr('campaigns'); M.spend = arr('ad_spend'); M.contracts = arr('contracts'); M.targets = arr('targets');
   M.batches = arr('import_batches'); M.srcRecords = arr('source_records'); M.fups = arr('followup_assessments');
   const by = (xs, k) => A.groupBy(xs.filter(x => x[k]), x => x[k]);
@@ -543,6 +543,7 @@ C.alerts = function (M) {
   const rem = (M.cfg.cxInvite && M.cfg.cxInvite.remindDays) || 5;
   for (const inv of (M.cxInvites || []).filter(x => x.sent_at && !x.answered_at && !x.reminded_at && x.expires_at >= t && A.diffDays(t, x.sent_at) >= rem)) out.push({ sev: 'aviso', id: inv.opportunity_id, t: 'Recordar encuesta', d: `${inv.first_name} · ${inv.project_label} · enviada ${A.fmtDate(inv.sent_at)}`, act: 'Manda un recordatorio, una sola vez (Experiencia › Encuesta)' });
   for (const f of M.cxfb.filter(f => f.source === 'encuesta' && f.responded_at && !f.low_reviewed_at && [...A.CX_ATTRS.map(x => f[x.k]), f.csat].some(v => v !== null && v !== undefined && +v <= 2))) out.push({ sev: 'critico', id: f.opportunity_id, t: 'Respuesta baja en la encuesta', d: `${(M.ctById[f.contact_id] || {}).name || 'Contacto'} · ${(M.oppById[f.opportunity_id] || {}).name || ''}`, act: 'Llama antes del arranque y registra qué hiciste' });
+  if (C.perfAll) for (const r of C.perfAll(M).rows) for (const fl of r.flags) out.push({ sev: 'aviso', id: r.ct.opportunity_id || null, t: fl.t, d: `${r.ct.folio || ''} ${r.ct.concept || ''}`.trim(), act: 'Revísalo en Performance' });
   for (const f of M.frictions.filter(f => !f.resolved)) out.push({ sev: 'vigilar', id: f.opportunity_id, t: 'Fricción de experiencia sin resolver', d: f.kind + (f.text ? ' · ' + f.text : ''), act: 'Registrar recuperación' });
   const order = { critico: 0, vigilar: 1, aviso: 2 };
   return out.sort((a, b) => order[a.sev] - order[b.sev]);

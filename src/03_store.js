@@ -3,7 +3,7 @@
 const A = globalThis.A;
 
 A.COLLS = ['config', 'accounts', 'contacts', 'leads', 'opportunities', 'opp_contacts', 'stage_history', 'score_assessments',
-  'activities', 'tasks', 'proposals', 'cx_feedback', 'cx_invites', 'frictions', 'campaigns', 'ad_spend', 'contracts', 'targets',
+  'activities', 'tasks', 'proposals', 'cx_feedback', 'cx_invites', 'perf_plans', 'perf_kpis', 'perf_measures', 'perf_responses', 'perf_obs', 'perf_leaders', 'frictions', 'campaigns', 'ad_spend', 'contracts', 'targets',
   'import_batches', 'source_records', 'followup_assessments', 'audit',
   'invoices', 'payments', 'expenses', 'closes', 'owner_pay', 'cash_accounts'];
 const AUDITED = new Set(['accounts', 'contacts', 'leads', 'opportunities', 'proposals', 'contracts', 'targets', 'config', 'invoices', 'payments', 'expenses', 'closes', 'owner_pay', 'cash_accounts']);

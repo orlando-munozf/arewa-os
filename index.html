@@ -336,7 +336,9 @@ pre.code{background:var(--paper);border:1px solid var(--line);border-radius:10px
 
 
 /* ---------- áreas del menú ---------- */
-.seg.area{display:grid;grid-template-columns:1fr 1fr;width:100%}
+.seg.area{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1fr) minmax(0,1.3fr);width:100%}
+.seg.area a{min-width:0;padding:4px 2px;font-size:11px;letter-spacing:-.01em;flex-direction:column;gap:2px;height:auto!important;min-height:44px;line-height:1.1;text-align:center}
+.seg.area a svg{width:15px;height:15px;flex:none}
 .seg.area a{display:flex;align-items:center;justify-content:center;gap:6px;height:34px;border-radius:9px;text-decoration:none;font-size:13px;font-weight:600;color:var(--ink2)}
 .seg.area a[aria-selected=true]{background:var(--black);color:#fff}
 .seg.area a[aria-selected=true] svg{color:var(--yellow)}
@@ -672,6 +674,50 @@ pre.code{background:var(--paper);border:1px solid var(--line);border-radius:10px
 /* encuesta de experiencia: renglón por contacto */
 .cxi{flex-wrap:wrap}
 .cxi-b{display:flex;gap:6px;flex-wrap:wrap}
+/* Performance */
+.pf-ais{display:grid;grid-template-columns:180px 1fr;gap:16px;align-items:center}
+.pf-big{display:flex;flex-direction:column;gap:2px}
+.pf-big .k{font-size:12.5px;color:var(--muted);font-weight:600}
+.pf-big .v{font-size:46px;font-weight:600;letter-spacing:-.04em;line-height:1;font-variant-numeric:tabular-nums}
+.pf-big .s{font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.pf-l.na{opacity:.55}
+.pf-bar{height:6px;border-radius:3px;background:var(--paper);border:1px solid var(--line);overflow:hidden;margin-top:6px}
+.pf-bar i{display:block;height:100%;background:var(--ink2);border-radius:3px}
+@media (max-width:760px){.pf-ais{grid-template-columns:1fr}}
+/* barra izquierda: módulos y secciones como lista, retráctil a íconos */
+.areas{display:flex;flex-direction:column;gap:2px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px}
+.area-r{display:flex;align-items:center;gap:10px;height:38px;padding:0 10px;border-radius:10px;text-decoration:none;color:var(--ink2);font-weight:600;font-size:13.5px}
+.area-r svg{width:18px;height:18px;flex:none}
+.area-r:hover{background:var(--paper)}
+.area-r[aria-current]{background:var(--black);color:#fff}
+.area-r[aria-current] svg{color:var(--yellow)}
+.navl{display:flex;flex-direction:column;gap:2px}
+.nav-r{position:relative;display:flex;align-items:center;gap:10px;min-height:38px;padding:0 10px;border-radius:10px;text-decoration:none;color:var(--ink);font:inherit;font-size:13.5px;font-weight:500;border:1px solid transparent;background:none;width:100%;cursor:pointer;text-align:left}
+.nav-r svg{width:18px;height:18px;flex:none;color:var(--ink2)}
+.nav-r:hover{background:var(--card);border-color:var(--line)}
+.nav-r[aria-current=page]{background:var(--card);border-color:var(--line2);font-weight:600}
+.nav-r[aria-current=page]::before{content:'';position:absolute;left:-1px;top:8px;bottom:8px;width:3px;border-radius:2px;background:var(--yellow)}
+.nav-r .badge{margin-left:auto;min-width:20px;height:20px;border-radius:10px;background:var(--crit);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;padding:0 6px}
+.side-tg{display:flex;align-items:center;gap:6px;align-self:flex-start;border:0;background:none;color:var(--muted);font:inherit;font-size:12px;cursor:pointer;padding:2px 6px;margin:-6px 0 -4px;border-radius:8px}
+.side-tg svg{width:16px;height:16px;transform:rotate(180deg)}
+.side-tg:hover{color:var(--ink);background:var(--card)}
+.brand .brand-mark{display:none}
+@media (min-width:961px){
+  .app.side-min{grid-template-columns:72px minmax(0,1fr)}
+  .side-min .side{padding:14px 10px;gap:10px;overflow-x:hidden}
+  .side-min .brand{padding:10px 0;justify-content:center}
+  .side-min .brand-full,.side-min .brand span{display:none}
+  .side-min .brand .brand-mark{display:block;width:27px;height:24px;object-fit:cover;object-position:left center}
+  .side-min .side-tg{align-self:stretch;justify-content:center;margin:0;height:30px}
+  .side-min .side-tg svg{transform:none}
+  .side-min .side-tg span,.side-min .area-r span,.side-min .nav-r span,.side-min .quick .lbl,.side-min .quick button span,.side-min .side-foot .tile.row span,.side-min .envchip>span:not(.dot),.side-min .store-st{display:none}
+  .side-min .area-r,.side-min .nav-r,.side-min .quick button,.side-min .side-foot .tile.row{justify-content:center;padding:0}
+  .side-min .nav-r .badge,.side-min .side-foot .tile .badge{position:absolute;top:1px;right:1px;min-width:16px;height:16px;font-size:10px;padding:0 4px}
+  .side-min .nav-r[aria-current=page]::before{top:6px;bottom:6px}
+  .side-min .envchip{justify-content:center;padding:13px 0}
+  .side-min .search .nav-r{border-color:var(--line);background:var(--card)}
+}
+@media (max-width:960px){.side-tg{display:none}}
 
 </style>
 </head>
@@ -1423,6 +1469,8 @@ A.DEFAULT_CONFIG = {
   businessHours: { start: 9, end: 18, days: [1, 2, 3, 4, 5] },
   cxMinN: 5,
   /* encuesta de experiencia con link por contacto: {nombre}, {proyecto} y {link} se reemplazan al enviar */
+  /* Performance: mensajes para el link anónimo del grupo y el link del líder del cliente */
+  perfMsg: { group: 'Gracias por participar en {proyecto}. ¿Me regalas 2 minutos para evaluarlo? Es anónimo: {link}', leader: 'Hola {nombre}, en este link registras los indicadores de {proyecto} y lo que observas en el equipo. Guárdalo: es el mismo para cada medición. {link}' },
   cxInvite: { msg: 'Hola {nombre}, gracias por confiar en arewá para {proyecto}. Antes de arrancar, ¿me regalas 2 minutos? Quiero saber cómo viviste el proceso hasta aquí. Tu respuesta me llega directo: {link}', remindDays: 5, expiryDays: 30 },
   vfsVersion: 'vfs-exp-1 (experimental)',
   vfsWeights: { pertinence: 30, compliance: 30, clarity: 25, evidence: 15 },
@@ -1564,6 +1612,7 @@ A.mergeConfig = function (stored) {
   out.nine = Object.assign(A.clone(A.DEFAULT_CONFIG.nine), stored.nine || {});
   out.businessHours = Object.assign(A.clone(A.DEFAULT_CONFIG.businessHours), stored.businessHours || {});
   out.cat = Object.assign(A.clone(A.DEFAULT_CONFIG.cat), stored.cat || {});
+  out.perfMsg = Object.assign(A.clone(A.DEFAULT_CONFIG.perfMsg), stored.perfMsg || {});
   out.cxInvite = Object.assign(A.clone(A.DEFAULT_CONFIG.cxInvite), stored.cxInvite || {});
   out.cat.needs = Object.assign(A.clone(A.DEFAULT_CONFIG.cat.needs), (stored.cat || {}).needs || {});
   out.fin = Object.assign(A.clone(A.DEFAULT_CONFIG.fin), stored.fin || {});
@@ -2014,7 +2063,7 @@ A.buildModel = function (data, cfg, today) {
   const M = { cfg, today, _data: data };
   M.accounts = arr('accounts'); M.contacts = arr('contacts'); M.leads = arr('leads'); M.opps = arr('opportunities');
   M.acts = arr('activities'); M.tasks = arr('tasks'); M.links = arr('opp_contacts'); M.hist = arr('stage_history');
-  M.assess = arr('score_assessments'); M.props = arr('proposals'); M.cxfb = arr('cx_feedback'); M.cxInvites = arr('cx_invites'); M.frictions = arr('frictions');
+  M.assess = arr('score_assessments'); M.props = arr('proposals'); M.cxfb = arr('cx_feedback'); M.cxInvites = arr('cx_invites'); M.perfPlans = arr('perf_plans'); M.perfKpis = arr('perf_kpis'); M.perfMeasures = arr('perf_measures'); M.perfResponses = arr('perf_responses'); M.perfObs = arr('perf_obs'); M.perfLeaders = arr('perf_leaders'); M.frictions = arr('frictions');
   M.campaigns = arr('campaigns'); M.spend = arr('ad_spend'); M.contracts = arr('contracts'); M.targets = arr('targets');
   M.batches = arr('import_batches'); M.srcRecords = arr('source_records'); M.fups = arr('followup_assessments');
   const by = (xs, k) => A.groupBy(xs.filter(x => x[k]), x => x[k]);
@@ -2121,6 +2170,7 @@ C.alerts = function (M) {
   const rem = (M.cfg.cxInvite && M.cfg.cxInvite.remindDays) || 5;
   for (const inv of (M.cxInvites || []).filter(x => x.sent_at && !x.answered_at && !x.reminded_at && x.expires_at >= t && A.diffDays(t, x.sent_at) >= rem)) out.push({ sev: 'aviso', id: inv.opportunity_id, t: 'Recordar encuesta', d: `${inv.first_name} · ${inv.project_label} · enviada ${A.fmtDate(inv.sent_at)}`, act: 'Manda un recordatorio, una sola vez (Experiencia › Encuesta)' });
   for (const f of M.cxfb.filter(f => f.source === 'encuesta' && f.responded_at && !f.low_reviewed_at && [...A.CX_ATTRS.map(x => f[x.k]), f.csat].some(v => v !== null && v !== undefined && +v <= 2))) out.push({ sev: 'critico', id: f.opportunity_id, t: 'Respuesta baja en la encuesta', d: `${(M.ctById[f.contact_id] || {}).name || 'Contacto'} · ${(M.oppById[f.opportunity_id] || {}).name || ''}`, act: 'Llama antes del arranque y registra qué hiciste' });
+  if (C.perfAll) for (const r of C.perfAll(M).rows) for (const fl of r.flags) out.push({ sev: 'aviso', id: r.ct.opportunity_id || null, t: fl.t, d: `${r.ct.folio || ''} ${r.ct.concept || ''}`.trim(), act: 'Revísalo en Performance' });
   for (const f of M.frictions.filter(f => !f.resolved)) out.push({ sev: 'vigilar', id: f.opportunity_id, t: 'Fricción de experiencia sin resolver', d: f.kind + (f.text ? ' · ' + f.text : ''), act: 'Registrar recuperación' });
   const order = { critico: 0, vigilar: 1, aviso: 2 };
   return out.sort((a, b) => order[a.sev] - order[b.sev]);
@@ -2165,7 +2215,7 @@ C.draft = function (o, M, sug) {
 const A = globalThis.A;
 
 A.COLLS = ['config', 'accounts', 'contacts', 'leads', 'opportunities', 'opp_contacts', 'stage_history', 'score_assessments',
-  'activities', 'tasks', 'proposals', 'cx_feedback', 'cx_invites', 'frictions', 'campaigns', 'ad_spend', 'contracts', 'targets',
+  'activities', 'tasks', 'proposals', 'cx_feedback', 'cx_invites', 'perf_plans', 'perf_kpis', 'perf_measures', 'perf_responses', 'perf_obs', 'perf_leaders', 'frictions', 'campaigns', 'ad_spend', 'contracts', 'targets',
   'import_batches', 'source_records', 'followup_assessments', 'audit',
   'invoices', 'payments', 'expenses', 'closes', 'owner_pay', 'cash_accounts'];
 const AUDITED = new Set(['accounts', 'contacts', 'leads', 'opportunities', 'proposals', 'contracts', 'targets', 'config', 'invoices', 'payments', 'expenses', 'closes', 'owner_pay', 'cash_accounts']);
@@ -2953,6 +3003,187 @@ A.cxSync = async function (force) {
   for (const code of r.done) await ad.sb.from('cx_public').update({ imported_at: new Date().toISOString() }).eq('code', code);
   if (r.done.length) A.render && A.render();
   return { ok: true, n: r.done.length, low: r.low.length };
+};
+})();
+
+/* ===== 03d_perf.js ===== */
+/* Arewá OS · Performance de proyectos (AIS: Experiencia 10 · Aprendizaje 20 · Transferencia 30 · Resultados 40)
+   Fuentes: encuesta anónima de participantes (un link por proyecto), link del líder del cliente (sus KPI y lo que
+   observa) y captura de Orlando. N/A (fuera de alcance) ≠ pendiente (sin dato) ≠ 0 (resultado medido nulo). */
+(function () {
+const A = globalThis.A;
+const O = A.ops, C = A.calc, S = () => A.S;
+
+A.PERF_LEVELS = [
+  { k: 'exp', name: 'Experiencia', w: 10, ev: 'E1 · percepción de participantes' },
+  { k: 'learn', name: 'Aprendizaje', w: 20, ev: 'E1 · autoinforme de participantes' },
+  { k: 'transfer', name: 'Transferencia', w: 30, ev: 'E3 · observado por el líder' },
+  { k: 'results', name: 'Resultados', w: 40, ev: 'E4 · KPI del cliente' },
+];
+A.PERF_GROUP_Q = [
+  { k: 'utility', lvl: 'exp', t: 'Lo que vimos es útil para mi trabajo.' },
+  { k: 'facilitation', lvl: 'exp', t: 'La facilitación fue clara y me mantuvo participando.' },
+  { k: 'pace', lvl: 'exp', t: 'El ritmo y la duración fueron adecuados.' },
+  { k: 'recommend', lvl: 'exp', t: 'Lo recomendaría a un colega.' },
+  { k: 'developed', lvl: 'learn', t: 'De acuerdo con lo que esperaba aprender, desarrollé nuevos conocimientos o habilidades.' },
+  { k: 'apply', lvl: 'learn', t: 'Tengo claro cómo aplicarlo en mi trabajo.' },
+];
+A.PERF_LEADER_Q = [
+  { k: 'applies', t: 'El equipo aplica lo visto en su trabajo diario.' },
+  { k: 'changes', t: 'Veo cambios concretos en su forma de trabajar.' },
+  { k: 'direction', t: 'Los resultados del área se mueven en la dirección acordada.' },
+];
+/* alcance sugerido por formato: conferencia mide experiencia; taller suma aprendizaje; acompañamiento suma transferencia y resultados */
+A.perfScopeFor = function (formats) {
+  const f = (formats || []).map(x => A.strip(String(x)).toLowerCase());
+  const deep = f.some(x => /coaching|consultor|implementa|acompa/.test(x)), learn = deep || f.some(x => /taller|curso/.test(x));
+  if (!f.length) return { exp: true, learn: true, transfer: false, results: false };
+  return { exp: true, learn, transfer: deep, results: deep };
+};
+const n5 = v => (v >= 1 && v <= 5 ? (v - 1) / 4 * 100 : null);
+const avg = xs => { const v = xs.filter(x => x !== null && x !== undefined && !isNaN(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+A.perfKpiProgress = function (k, last) {
+  if (!k || last === null || last === undefined || k.baseline === null || k.baseline === undefined || k.target === null || k.target === undefined) return null;
+  const span = +k.target - +k.baseline; if (!span) return null;
+  return Math.max(0, Math.min(1, (+last - +k.baseline) / span));
+};
+
+/* cálculo por proyecto (contrato) */
+C.perf = function (M, ctId) {
+  const plan = (M.perfPlans || []).find(p => p.contract_id === ctId) || null;
+  const scope = plan ? plan.scope : null;
+  const R = (M.perfResponses || []).filter(r => r.contract_id === ctId);
+  const Ob = (M.perfObs || []).filter(r => r.contract_id === ctId).sort((a, b) => (a.at || '').localeCompare(b.at || ''));
+  const K = (M.perfKpis || []).filter(k => k.contract_id === ctId);
+  const Ms = M.perfMeasures || [];
+  const lv = {};
+  const expQ = A.PERF_GROUP_Q.filter(q => q.lvl === 'exp').map(q => q.k), learnQ = A.PERF_GROUP_Q.filter(q => q.lvl === 'learn').map(q => q.k);
+  const per = (keys) => avg(R.map(r => avg(keys.map(k => n5(r[k])))));
+  lv.exp = { v: per(expQ), n: R.filter(r => expQ.some(k => r[k])).length };
+  const before = avg(R.map(r => r.before)), after = avg(R.map(r => r.after));
+  lv.learn = { v: per(learnQ), n: R.filter(r => learnQ.some(k => r[k])).length, before, after, gain: before !== null && after !== null ? after - before : null };
+  const recent = Ob.slice(-3);
+  lv.transfer = { v: avg(recent.map(o => avg([n5(o.applies), n5(o.changes)]))), n: Ob.length, last: Ob.length ? Ob[Ob.length - 1] : null };
+  const kp = K.map(k => { const ms = Ms.filter(m => m.kpi_id === k.id).sort((a, b) => (a.at || '').localeCompare(b.at || '')); const last = ms.length ? ms[ms.length - 1] : null; return { k, last, ms, p: A.perfKpiProgress(k, last ? last.value : null) }; });
+  lv.results = { v: avg(kp.map(x => x.p === null ? null : x.p * 100)), n: kp.filter(x => x.p !== null).length, kpis: kp };
+  let wApp = 0, wHave = 0, sum = 0;
+  for (const L of A.PERF_LEVELS) {
+    const applies = scope ? !!scope[L.k] : false; lv[L.k].applies = applies; lv[L.k].w = L.w;
+    if (!applies) continue; wApp += L.w;
+    if (lv[L.k].v !== null && lv[L.k].v !== undefined) { wHave += L.w; sum += lv[L.k].v * L.w; }
+  }
+  const ais = wHave ? sum / wHave : null;
+  const participants = plan && plan.participants ? +plan.participants : null;
+  const flags = [];
+  if (lv.exp.v !== null && lv.learn.v !== null && lv.exp.v >= 80 && lv.learn.v < 60) flags.push({ k: 'exp_hi_learn_lo', t: 'Satisfacción alta, aprendizaje bajo' });
+  if (scope && scope.transfer && lv.learn.v !== null && lv.transfer.v !== null && lv.learn.v >= 70 && lv.transfer.v < 50) flags.push({ k: 'learn_hi_transfer_lo', t: 'Aprenden pero no aplican' });
+  if (participants && plan.group_sent_at && A.diffDays(M.today, plan.group_sent_at) >= 3 && R.length / participants < 0.5) flags.push({ k: 'low_part', t: `Contestó ${R.length} de ${participants}` });
+  return { plan, scope, lv, ais, coverage: wApp ? wHave / wApp : null, reach: wApp / 100, state: !plan ? 'sin_plan' : !wApp ? 'sin_alcance' : !wHave ? 'pendiente' : wHave === wApp ? 'completo' : 'provisional', participants, responses: R.length, flags };
+};
+C.perfAll = function (M) {
+  const ids = new Set((M.perfPlans || []).map(p => p.contract_id));
+  const rows = [...ids].map(id => Object.assign({ ct: M.contracts.find(c => c.id === id) }, C.perf(M, id))).filter(r => r.ct);
+  const withAis = rows.filter(r => r.ais !== null);
+  return { rows, ais: avg(withAis.map(r => r.ais)), n: withAis.length, complete: rows.filter(r => r.state === 'completo').length };
+};
+
+/* operaciones */
+O.perfPlan = function (ctId, d) {
+  const M = S().model(), ct = M.contracts.find(c => c.id === ctId); if (!ct) return { ok: false, errors: ['No existe el proyecto.'] };
+  const id = 'pp-' + ctId, cur = S().get('perf_plans', id);
+  const o = ct.opportunity_id ? M.oppById[ct.opportunity_id] : null;
+  const scope = Object.assign({}, cur ? cur.scope : A.perfScopeFor(o && o.solution ? o.solution.formats : []), d.scope || {});
+  if (!Object.values(scope).some(Boolean)) return { ok: false, errors: ['Marca al menos un nivel a medir.'] };
+  const part = d.participants === undefined ? (cur ? cur.participants : null) : d.participants === null || d.participants === '' ? null : Math.max(1, Math.round(+d.participants));
+  const doc = cur ? S().patch('perf_plans', id, { scope, participants: part }, 'performance: alcance')
+    : S().put('perf_plans', { id, contract_id: ctId, opportunity_id: ct.opportunity_id || null, account_id: ct.account_id, scope, participants: part, group_code: null, group_published: false, group_closed: false, group_closed_synced: true, group_sent_at: null }, 'performance: plan');
+  return { ok: true, plan: doc };
+};
+O.perfGroupLink = function (ctId) {
+  let p = S().get('perf_plans', 'pp-' + ctId); if (!p) { const r = O.perfPlan(ctId, {}); if (!r.ok) return r; p = r.plan; }
+  if (p.group_code && !p.group_closed) return { ok: true, plan: p, existing: true };
+  return { ok: true, plan: S().patch('perf_plans', p.id, { group_code: A.cxCode(), group_published: false, group_closed: false, group_closed_synced: true }, 'performance: link de participantes') };
+};
+O.perfGroupClose = (ctId, closed) => { const p = S().get('perf_plans', 'pp-' + ctId); if (!p) return { ok: false }; return { ok: true, plan: S().patch('perf_plans', p.id, { group_closed: !!closed, group_closed_synced: false }, closed ? 'performance: link cerrado' : 'performance: link reabierto') }; };
+O.perfGroupSent = ctId => { const p = S().get('perf_plans', 'pp-' + ctId); if (p && !p.group_sent_at) S().patch('perf_plans', p.id, { group_sent_at: A.today() }, 'performance: link enviado'); return { ok: true }; };
+O.perfKpi = function (ctId, d) {
+  const name = String(d.name || '').trim(); if (!name) return { ok: false, errors: ['Escribe el nombre del indicador.'] };
+  const num = v => (v === '' || v === null || v === undefined ? null : +v);
+  const k = { contract_id: ctId, name: name.slice(0, 80), unit: String(d.unit || '').trim().slice(0, 20), dir: d.dir === 'down' ? 'down' : 'up', baseline: num(d.baseline), baseline_at: d.baseline_at || null, target: num(d.target), target_at: d.target_at || null };
+  if (k.baseline !== null && k.target !== null && ((k.dir === 'up' && k.target <= k.baseline) || (k.dir === 'down' && k.target >= k.baseline))) return { ok: false, errors: [`La meta debe ser ${k.dir === 'up' ? 'mayor' : 'menor'} que la línea base.`] };
+  if (!S().get('perf_plans', 'pp-' + ctId)) O.perfPlan(ctId, {});
+  const doc = d.id ? S().patch('perf_kpis', d.id, k, 'performance: KPI') : S().put('perf_kpis', k, 'performance: KPI');
+  for (const l of S().all('perf_leaders').filter(x => x.contract_id === ctId)) S().patch('perf_leaders', l.id, { kpis_synced: false }, 'performance: KPI cambió');
+  return { ok: true, kpi: doc };
+};
+O.perfMeasure = function (kpiId, d) {
+  const k = S().get('perf_kpis', kpiId); if (!k) return { ok: false, errors: ['No existe el indicador.'] };
+  const v = +d.value; if (d.value === '' || d.value === null || !isFinite(v)) return { ok: false, errors: ['Escribe el valor medido.'] };
+  return { ok: true, m: S().put('perf_measures', { kpi_id: kpiId, contract_id: k.contract_id, value: v, at: d.at || A.today(), source: d.source || 'orlando', note: d.note || null, src_id: d.src_id || null }, 'performance: medición') };
+};
+O.perfObserve = function (ctId, d) {
+  const o = { contract_id: ctId, at: d.at || A.today(), source: d.source || 'orlando', leader_id: d.leader_id || null, comment: d.comment ? String(d.comment).slice(0, 600) : null, src_id: d.src_id || null };
+  let any = false; for (const q of A.PERF_LEADER_Q) { const v = +d[q.k]; o[q.k] = Number.isInteger(v) && v >= 1 && v <= 5 ? (any = true, v) : null; }
+  if (!any) return { ok: false, errors: ['Califica al menos un enunciado.'] };
+  return { ok: true, obs: S().put('perf_obs', o, 'performance: observación') };
+};
+O.perfLeader = function (ctId, contactId) {
+  const M = S().model(), c = M.ctById[contactId]; if (!c) return { ok: false, errors: ['Falta el contacto.'] };
+  const live = S().all('perf_leaders').find(x => x.contract_id === ctId && x.contact_id === contactId && !x.closed);
+  if (live) return { ok: true, leader: live, existing: true };
+  if (!S().get('perf_plans', 'pp-' + ctId)) O.perfPlan(ctId, {});
+  return { ok: true, leader: S().put('perf_leaders', { contract_id: ctId, contact_id: contactId, code: A.cxCode(), first_name: A.firstName(c.name), published: false, kpis_synced: false, closed: false }, 'performance: link del líder') };
+};
+/* lo que llega de los links públicos: {id, code, kind, payload, created_at} */
+O.perfIngest = function (rows) {
+  const done = [];
+  for (const r of rows || []) {
+    const at = String(r.created_at || A.nowISO()).slice(0, 10), p = r.payload || {}, src = 'inbox-' + r.id;
+    if (S().all('perf_responses').some(x => x.src_id === src) || S().all('perf_obs').some(x => x.src_id === src) || S().all('perf_measures').some(x => x.src_id === src)) { done.push(r.id); continue; }
+    if (r.kind === 'grupo') {
+      const plan = S().all('perf_plans').find(x => x.group_code === r.code); if (!plan) continue;
+      const doc = { contract_id: plan.contract_id, at, src_id: src };
+      for (const k of [...A.PERF_GROUP_Q.map(q => q.k), 'before', 'after']) { const v = +p[k]; doc[k] = Number.isInteger(v) && v >= 1 && v <= 5 ? v : null; }
+      doc.valuable = p.valuable ? String(p.valuable).slice(0, 400) : null; doc.apply_first = p.apply_first ? String(p.apply_first).slice(0, 400) : null;
+      S().put('perf_responses', doc, 'performance: respuesta de participante'); done.push(r.id);
+    } else if (r.kind === 'lider') {
+      const ld = S().all('perf_leaders').find(x => x.code === r.code); if (!ld) continue;
+      if (A.PERF_LEADER_Q.some(q => p[q.k])) O.perfObserve(ld.contract_id, Object.assign({}, p, { at, source: 'lider', leader_id: ld.id, src_id: src }));
+      for (const m of Array.isArray(p.measures) ? p.measures : []) { const k = S().get('perf_kpis', m.kpi_id); if (k && k.contract_id === ld.contract_id) O.perfMeasure(k.id, { value: m.value, at, source: 'lider', src_id: src }); }
+      done.push(r.id);
+    }
+  }
+  return { done };
+};
+
+/* sincronía con las tablas públicas (solo base real) */
+A.perfSync = async function (force) {
+  const ad = A.S && A.S.adapter; if (!ad || ad.kind !== 'supabase' || !ad.sb) return { ok: false, skipped: true };
+  if (!force && A._perfSyncAt && Date.now() - A._perfSyncAt < 120000) return { ok: true, skipped: true };
+  A._perfSyncAt = Date.now();
+  const M = S().model(), label = ctId => { const ct = M.contracts.find(c => c.id === ctId) || {}; return String(ct.concept || (M.oppById[ct.opportunity_id] || {}).name || 'tu programa').slice(0, 120); };
+  const kpiList = ctId => S().all('perf_kpis').filter(k => k.contract_id === ctId).map(k => ({ id: k.id, name: k.name, unit: k.unit || '', dir: k.dir, baseline: k.baseline, target: k.target }));
+  const ok = e => !e || /duplicate|23505/.test(String(e.message) + e.code);
+  for (const p of S().all('perf_plans').filter(x => x.group_code && !x.group_published)) {
+    const { error } = await ad.sb.from('perf_public').insert({ code: p.group_code, organization_id: ad.org, kind: 'grupo', ref_id: p.id, project_label: label(p.contract_id), max_responses: p.participants ? Math.ceil(p.participants * 1.5) + 2 : 80 });
+    if (!ok(error)) return { ok: false, error: error.message }; S().patch('perf_plans', p.id, { group_published: true }, 'performance publicada');
+  }
+  for (const p of S().all('perf_plans').filter(x => x.group_code && x.group_published && !x.group_closed_synced)) {
+    const { error } = await ad.sb.from('perf_public').update({ closed: !!p.group_closed }).eq('code', p.group_code);
+    if (error) return { ok: false, error: error.message }; S().patch('perf_plans', p.id, { group_closed_synced: true }, 'performance publicada');
+  }
+  for (const l of S().all('perf_leaders').filter(x => !x.published || !x.kpis_synced)) {
+    const row = { project_label: label(l.contract_id), first_name: l.first_name, kpis: kpiList(l.contract_id), closed: !!l.closed };
+    const { error } = l.published ? await ad.sb.from('perf_public').update(row).eq('code', l.code) : await ad.sb.from('perf_public').insert(Object.assign({ code: l.code, organization_id: ad.org, kind: 'lider', ref_id: l.id, max_responses: 50 }, row));
+    if (!ok(error)) return { ok: false, error: error.message }; S().patch('perf_leaders', l.id, { published: true, kpis_synced: true }, 'performance publicada');
+  }
+  const { data, error } = await ad.sb.from('perf_inbox').select('id,code,kind,payload,created_at').eq('organization_id', ad.org).is('imported_at', null).order('id');
+  if (error) return { ok: false, error: error.message };
+  if (!data || !data.length) return { ok: true, n: 0 };
+  const r = O.perfIngest(data);
+  if (r.done.length) await ad.sb.from('perf_inbox').update({ imported_at: new Date().toISOString() }).in('id', r.done);
+  if (r.done.length && A.render) A.render();
+  return { ok: true, n: r.done.length };
 };
 })();
 
@@ -4258,13 +4489,14 @@ A.NAV = [
   { k: 'gastos', name: 'Gastos y presupuesto', icon: 'layers', area: 'fin' },
   { k: 'resultados', name: 'Resultados', icon: 'chart', area: 'fin' }, { k: 'compensacion', name: 'Tu compensación', icon: 'user', area: 'fin' },
   { k: 'cierre', name: 'Cierre de mes', icon: 'calcheck', area: 'fin' },
+  { k: 'performance', name: 'Impacto por proyecto', icon: 'star', area: 'perf' },
   { k: 'ajustes', name: 'Ajustes', icon: 'settings', area: 'cfg' }, { k: 'alertas', name: 'Alertas', icon: 'alert', area: 'cfg' },
 ];
-A.AREAS = [{ k: 'ventas', name: 'Ventas', home: 'inicio' }, { k: 'fin', name: 'Finanzas', home: 'finanzas' }];
-A.areaOf = v => (v === 'opp' || v === 'account' ? 'ventas' : ((A.NAV.find(n => n.k === v) || {}).area || 'ventas'));
+A.AREAS = [{ k: 'ventas', name: 'Ventas', home: 'inicio' }, { k: 'fin', name: 'Finanzas', home: 'finanzas' }, { k: 'perf', name: 'Performance', home: 'performance' }];
+A.areaOf = v => (v === 'pf' ? 'perf' : v === 'opp' || v === 'account' ? 'ventas' : ((A.NAV.find(n => n.k === v) || {}).area || 'ventas'));
 // las oportunidades se enrutan como #opp-<id> para no chocar con ids que ya empiezan por "op-"
 A.go = function (v, id) { const h = id ? `${v === 'opp' ? 'opp' : 'ac'}-${id}` : v; if (location.hash !== '#' + h) location.hash = h; else A.render(); window.scrollTo(0, 0); };
-A.routeOf = () => { const h = (location.hash || '').replace(/^#/, ''); if (h.startsWith('opp-')) return { v: 'opp', id: h.slice(4) }; if (h.startsWith('ac-')) return { v: 'account', id: h.slice(3) }; if (A.NAV.some(n => n.k === h)) return { v: h }; return { v: 'inicio' }; };
+A.routeOf = () => { const h = (location.hash || '').replace(/^#/, ''); if (h.startsWith('opp-')) return { v: 'opp', id: h.slice(4) }; if (h.startsWith('ac-')) return { v: 'account', id: h.slice(3) }; if (h.startsWith('pf-')) return { v: 'pf', id: h.slice(3) }; if (A.NAV.some(n => n.k === h)) return { v: h }; return { v: 'inicio' }; };
 
 A.render = function () { cancelAnimationFrame(A._raf); A._raf = requestAnimationFrame(A._render); };
 A._render = function () {
@@ -4272,7 +4504,9 @@ A._render = function () {
   if (!A.S || !A.S.ready) { root.innerHTML = `<div style="display:grid;place-items:center;min-height:100vh;padding:30px;text-align:center"><div><div class="brand" style="display:inline-flex;margin-bottom:18px"><img src="logo.png" alt="arewá"></div><p class="anchor">Conectando con tu base de datos…</p><p class="muted small" style="margin-top:8px">Si tarda más de 10 segundos verás el aviso y podrás seguir trabajando.</p></div></div>`; return; }
   const ae = document.activeElement, focusId = ae && ae.id, sel = ae && ae.selectionStart;
   if (!root.querySelector('.app')) root.innerHTML = `<div class="topbar"><button class="btn icon sm" data-act="menu" aria-label="Abrir menú">${I('menu')}</button><img src="logo.png" alt="arewá"><span class="sp"></span><a class="btn icon sm bell" id="tb-bell" href="#alertas" aria-label="Alertas"></a><span class="chip ${A.S.env === 'demo' ? 'info' : 'dark'}" id="tb-env"></span></div><div class="app"><nav class="side" id="side" aria-label="Navegación principal"></nav><main class="main" id="main" tabindex="-1"></main></div><nav class="bnav" id="bnav" aria-label="Navegación inferior"></nav>`;
+  const appEl = root.querySelector('.app'); if (appEl) appEl.classList.toggle('side-min', !!U.pref.get('sideMin', false));
   const r = A.routeOf(); A.cur = r;
+  if (A.perfSync) A.perfSync().then(x => { if (x && x.n) U.toast(`Llegaron ${x.n} evaluación(es) de Performance`); }).catch(() => {});
   if (A.cxSync) A.cxSync().then(x => { if (x && x.n) U.toast(`Llegaron ${x.n} respuesta(s) de la encuesta`); }).catch(() => {});
   const M = A.S.model();
   try { A.alertCount = A.alertsVisible ? A.alertsVisible(M, false).length : 0; } catch (x) { console.error(x); A.alertCount = 0; }
@@ -4284,6 +4518,7 @@ A._render = function () {
   try {
     if (r.v === 'opp') html = A.V.opp(M, r.id);
     else if (r.v === 'account') html = A.V.account(M, r.id);
+    else if (r.v === 'pf') html = A.V.pf(M, r.id);
     else html = (A.V[r.v] || A.V.inicio)(M);
   } catch (err) { console.error(err); html = `<div class="banner bad">${I('alert')}<div><b>Esta vista falló al dibujarse.</b> ${e(err.message)}. Tus datos no se modificaron.</div></div>`; }
   const main = document.getElementById('main');
@@ -4292,7 +4527,12 @@ A._render = function () {
   A.ch.mountAll(main);
   if (A.after) { const f = A.after; A.after = null; try { f(); } catch (x) { console.error(x); } }
   if (focusId) { const el = document.getElementById(focusId); if (el) { el.focus(); try { if (sel !== null && sel !== undefined) el.setSelectionRange(sel, sel); } catch (x) {} } }
-  document.title = (r.v === 'opp' ? 'Oportunidad' : r.v === 'account' ? 'Cuenta' : (A.NAV.find(n => n.k === r.v) || {}).name || 'Inicio') + ' · Arewá OS';
+  document.title = (r.v === 'opp' ? 'Oportunidad' : r.v === 'account' ? 'Cuenta' : r.v === 'pf' ? 'Performance' : (A.NAV.find(n => n.k === r.v) || {}).name || 'Inicio') + ' · Arewá OS';
+};
+A.act.sideToggle = d => {
+  U.pref.set('sideMin', !U.pref.get('sideMin', false));
+  if (d && d.focus) { U.pref.set('sideMin', false); A.after = () => { const g = document.getElementById('gsearch'); if (g) g.focus(); }; }
+  A.render();
 };
 A.envBanner = function () {
   const S = A.S; let s = '';
@@ -4310,34 +4550,38 @@ A.badges = function (M) {
 A.sidebar = function (M, r) {
   const S = A.S;
   const badge = A.badges(M);
-  const cur = r.v === 'opp' ? 'pipeline' : r.v === 'account' ? 'cuentas' : r.v;
+  const cur = r.v === 'opp' ? 'pipeline' : r.v === 'account' ? 'cuentas' : r.v === 'pf' ? 'performance' : r.v;
   const area = A.areaOf(r.v) === 'cfg' ? (A.lastArea || 'ventas') : A.areaOf(r.v); A.lastArea = area;
   const synced = ['artifact', 'supabase'].includes(S.adapter.kind);
   const st = synced ? (S.adapter.pending ? 'Guardando…' : (S.adapter.kind === 'supabase' ? 'Guardado en tu base' : 'Sincronizado') + (S.savedAt ? ' · ' + A.fmtDateTime(S.savedAt).split(' ').pop() : '')) : S.adapter.label;
-  return `<div class="brand"><img src="logo.png" alt="arewá"><span>OS</span></div>
-  <div class="seg area" role="tablist" aria-label="Área">${A.AREAS.map(a => `<a role="tab" href="#${a.home}" aria-selected="${area === a.k}" data-act="nav">${a.k === 'fin' ? I('chart') : I('kanban')}${e(a.name)}</a>`).join('')}</div>
-  <div class="search"><label class="sr" for="gsearch">Buscar</label>${I('search')}<input id="gsearch" type="search" placeholder="Buscar cuenta, contacto, oportunidad" autocomplete="off" data-search value="${e(A.gq || '')}">${A.gq ? A.searchResults(M, A.gq) : ''}</div>
-  <div class="tiles">${A.NAV.filter(n => n.area === area).map(n => `<a class="tile" href="#${n.k}" ${cur === n.k ? 'aria-current="page"' : ''} data-act="nav">${I(n.icon)}<span>${e(n.name)}</span>${badge[n.k] ? `<b class="badge" aria-label="${badge[n.k]} pendientes">${badge[n.k]}</b>` : ''}</a>`).join('')}</div>
+  const ico = a => (a.k === 'fin' ? I('chart') : a.k === 'perf' ? I('star') : I('kanban'));
+  const min = !!U.pref.get('sideMin', false);
+  const tip = t => (min ? ` title="${e(t)}"` : '');
+  return `<div class="brand"><img class="brand-full" src="logo.png" alt="arewá"><img class="brand-mark" src="logo.png" alt=""><span>OS</span></div>
+  <button type="button" class="side-tg" data-act="sideToggle" aria-label="${min ? 'Mostrar barra' : 'Esconder barra'}" title="${min ? 'Mostrar barra' : 'Esconder barra'}">${I('chev')}<span>${min ? 'Mostrar' : 'Esconder barra'}</span></button>
+  <nav class="areas" aria-label="Módulo">${A.AREAS.map(a => `<a href="#${a.home}" class="area-r" ${area === a.k ? 'aria-current="true"' : ''} data-act="nav"${tip(a.name)}>${ico(a)}<span>${e(a.name)}</span></a>`).join('')}</nav>
+  <div class="search">${min ? `<button type="button" class="nav-r" data-act="sideToggle" data-focus="1" title="Buscar">${I('search')}<span>Buscar</span></button>` : `<label class="sr" for="gsearch">Buscar</label>${I('search')}<input id="gsearch" type="search" placeholder="Buscar cuenta, contacto, oportunidad" autocomplete="off" data-search value="${e(A.gq || '')}">${A.gq ? A.searchResults(M, A.gq) : ''}`}</div>
+  <nav class="navl" aria-label="Secciones">${A.NAV.filter(n => n.area === area).map(n => `<a class="nav-r" href="#${n.k}" ${cur === n.k ? 'aria-current="page"' : ''} data-act="nav"${tip(n.name)}>${I(n.icon)}<span>${e(n.name)}</span>${badge[n.k] ? `<b class="badge" aria-label="${badge[n.k]} pendientes">${badge[n.k]}</b>` : ''}</a>`).join('')}</nav>
   ${area === 'fin' ? `<div class="quick"><span class="lbl">Registrar</span>
-    <button data-act="uploadInvoice">${I('upload')}Factura (XML + PDF)</button>
-    <button data-act="newPayment">${I('plus')}Cobro</button>
-    <button data-act="newExpense">${I('plus')}Gasto</button></div>` : `<div class="quick"><span class="lbl">Registrar</span>
-    <button data-act="newLead">${I('plus')}Lead</button>
-    <button data-act="newOpp">${I('plus')}Oportunidad</button>
-    <button data-act="logActivity">${I('msgs')}Actividad o seguimiento</button></div>`}
+    <button data-act="uploadInvoice"${tip('Factura (XML + PDF)')}>${I('upload')}<span>Factura (XML + PDF)</span></button>
+    <button data-act="newPayment"${tip('Cobro')}>${I('plus')}<span>Cobro</span></button>
+    <button data-act="newExpense"${tip('Gasto')}>${I('plus')}<span>Gasto</span></button></div>` : area === 'perf' ? '' : `<div class="quick"><span class="lbl">Registrar</span>
+    <button data-act="newLead"${tip('Lead')}>${I('plus')}<span>Lead</span></button>
+    <button data-act="newOpp"${tip('Oportunidad')}>${I('plus')}<span>Oportunidad</span></button>
+    <button data-act="logActivity"${tip('Actividad o seguimiento')}>${I('msgs')}<span>Actividad o seguimiento</span></button></div>`}
   <div class="side-foot">
-    <a class="tile row" href="#alertas" ${cur === 'alertas' ? 'aria-current="page"' : ''} data-act="nav">${I('alert')}<span>Alertas</span>${A.alertCount ? `<b class="badge" aria-label="${A.alertCount} para hoy">${A.alertCount}</b>` : ''}</a>
-    <a class="tile row" href="#ajustes" ${cur === 'ajustes' ? 'aria-current="page"' : ''} data-act="nav">${I('settings')}<span>Ajustes</span></a>
-    <button class="envchip" data-act="envMenu" aria-label="Entorno de datos"><span class="dot" style="background:${S.env === 'demo' ? '#60A5FA' : '#22C55E'}"></span><span><b>${S.env === 'demo' ? 'Entorno DEMO' : 'Entorno REAL'}</b><small>${S.env === 'demo' ? 'Datos ficticios · cambiar' : 'Tus datos · cambiar'}</small></span></button>
+    <a class="tile row" href="#alertas" ${cur === 'alertas' ? 'aria-current="page"' : ''} data-act="nav"${tip('Alertas')}>${I('alert')}<span>Alertas</span>${A.alertCount ? `<b class="badge" aria-label="${A.alertCount} para hoy">${A.alertCount}</b>` : ''}</a>
+    <a class="tile row" href="#ajustes" ${cur === 'ajustes' ? 'aria-current="page"' : ''} data-act="nav"${tip('Ajustes')}>${I('settings')}<span>Ajustes</span></a>
+    <button class="envchip" data-act="envMenu" aria-label="Entorno de datos"${tip(S.env === 'demo' ? 'Entorno DEMO' : 'Entorno REAL')}><span class="dot" style="background:${S.env === 'demo' ? '#60A5FA' : '#22C55E'}"></span><span><b>${S.env === 'demo' ? 'Entorno DEMO' : 'Entorno REAL'}</b><small>${S.env === 'demo' ? 'Datos ficticios · cambiar' : 'Tus datos · cambiar'}</small></span></button>
     <div class="store-st">${I(synced ? 'db' : 'lock')}<span>${e(st)}</span></div>
     ${A.sb ? `<button class="tile row" data-act="signOut" type="button" title="${e((A.user && A.user.email) || '')}">${I('lock')}<span>Salir</span></button>` : ''}
   </div>`;
 };
 /* navegación inferior en celular: lo de todos los días + «Más» abre el menú completo */
 A.bottomNav = function (r) {
-  const cur = r.v === 'opp' ? 'pipeline' : r.v === 'account' ? 'cuentas' : r.v;
+  const cur = r.v === 'opp' ? 'pipeline' : r.v === 'account' ? 'cuentas' : r.v === 'pf' ? 'performance' : r.v;
   const area = A.areaOf(r.v) === 'cfg' ? (A.lastArea || 'ventas') : A.areaOf(r.v);
-  const items = area === 'fin'
+  const items = area === 'perf' ? [['performance', 'Impacto', 'star'], ['finanzas', 'Finanzas', 'chart'], ['inicio', 'Ventas', 'kanban']] : area === 'fin'
     ? [['finanzas', 'Proyectos', 'grid'], ['numeros', 'Números', 'zap'], ['cobranza', 'Facturas', 'file'], ['inicio', 'Ventas', 'kanban']]
     : [['inicio', 'Hoy', 'home'], ['pipeline', 'Pipeline', 'kanban'], ['agenda', 'Agenda', 'calcheck'], ['finanzas', 'Finanzas', 'chart']];
   return items.map(([k, n, ic]) => `<a href="#${k}" ${cur === k ? 'aria-current="page"' : ''} data-act="nav">${I(ic)}<span>${n}</span></a>`).join('') + `<button type="button" data-act="menu" aria-label="Más opciones">${I('menu')}<span>Más</span></button>`;
@@ -6664,6 +6908,7 @@ A.saleDrawer = function (M, fin, id) {
       ${st.billing !== 'efectivo' || invs.length ? `<div><h3>Facturas</h3>${invs.length ? `<div class="list">${invs.map(invRow).join('')}</div>` : '<p class="small muted">Sin facturas todavía.</p>'}</div>` : ''}
       <div><h3>Cobros</h3>${pays.length ? `<div class="list">${pays.map(payRow).join('')}</div>` : '<p class="small muted">Sin cobros todavía.</p>'}</div>
       ${exps.length ? `<div><h3>Costos del proyecto</h3><div class="list">${exps.map(expRow).join('')}</div></div>` : ''}
+      ${!ct.historic && A.perfMini ? A.perfMini(M, ct) : ''}
       ${!ct.historic && ct.opportunity_id && M.oppById[ct.opportunity_id] ? A.cxInviteCard(M.oppById[ct.opportunity_id], M, { flat: true }) : ''}
       ${ct.historic ? `<p class="tiny muted">Venta importada de la hoja Finanzas Arewá${ct.legacy && ct.legacy.mes ? ` (${e(/^\d+$/.test(String(ct.legacy.mes)) ? A.MESES_L[+ct.legacy.mes - 1] || ct.legacy.mes : ct.legacy.mes)}${ct.legacy.anio ? ' ' + e(ct.legacy.anio) : ''})` : ''}.${hoja ? ' Su factura es estimada: sube el XML para reemplazarla.' : ''}</p>` : ''}
       <div class="dr-del"><button type="button" class="btn sm ghost danger" data-act="delSale" data-id="${e(ct.id)}">${I('trash')}Eliminar venta</button></div>
@@ -7245,6 +7490,141 @@ A.act.newSpend = () => { const M = A.S.model(); if (!M.campaigns.length) return 
 }); };
 })();
 
+/* ===== 17b_perf_ui.js ===== */
+/* Arewá OS · Performance: impacto por proyecto (participantes, líder del cliente y KPI) */
+(function () {
+const A = globalThis.A;
+const e = A.esc, U = A.ui, I = U.i, f = U.f, C = A.calc;
+const real = () => A.S && A.S.adapter && A.S.adapter.kind === 'supabase';
+const sc = v => (v === null || v === undefined ? '—' : String(Math.round(v)));
+const n1 = v => (v === null || v === undefined ? '—' : v.toFixed(1));
+const ctName = (M, ct) => ct.concept || (M.oppById[ct.opportunity_id] || {}).name || 'Proyecto';
+const stChip = st => ({ completo: `<span class="chip ok">${I('checkc')}Completo</span>`, provisional: '<span class="chip warn">Provisional</span>', pendiente: '<span class="chip">Pendiente</span>', sin_alcance: '<span class="chip">Sin alcance</span>', sin_plan: '<span class="chip">Sin configurar</span>' }[st] || '');
+const lvCell = (P, k) => { const L = P.lv[k]; if (!P.plan) return '<td class="r muted">—</td>'; if (!L.applies) return '<td class="r muted" title="Fuera de alcance">N/A</td>'; return `<td class="r">${L.v === null ? '<span class="muted" title="Sin dato todavía">pend.</span>' : `<b>${sc(L.v)}</b>`}</td>`; };
+const link = code => `${(/^https?:/.test(location.origin) ? location.origin : 'https://os.arewamx.com')}/evaluacion/?c=${code}`;
+const msg = (tpl, vars) => String(tpl || '').replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? vars[k] : m));
+const phoneWA = p => { const d = String(p || '').replace(/\D/g, ''); return d.length === 10 ? '52' + d : d.length >= 11 ? d : ''; };
+
+A.V.performance = function (M) {
+  const all = C.perfAll(M), planned = new Set(all.rows.map(r => r.ct.id));
+  const since = A.addDays(M.today, -180);
+  const todo = M.contracts.filter(c => !planned.has(c.id) && (c.contracted_at || '') >= since).sort((a, b) => (b.contracted_at || '').localeCompare(a.contracted_at || ''));
+  const resp = all.rows.reduce((s, r) => s + r.responses, 0), withP = all.rows.filter(r => r.participants);
+  const part = withP.length ? withP.reduce((s, r) => s + Math.min(1, r.responses / r.participants), 0) / withP.length : null;
+  const row = r => `<tr class="click" data-act="pfGo" data-id="${e(r.ct.id)}" tabindex="0"><td><span class="ptag">${e(r.ct.folio || '—')}</span> <b>${e(U.accName(M, r.ct.account_id))}</b> · ${e(ctName(M, r.ct))}</td>${A.PERF_LEVELS.map(L => lvCell(r, L.k)).join('')}<td class="r"><b>${sc(r.ais)}</b></td><td>${stChip(r.state)}${r.flags.length ? ` <span class="chip warn" title="${e(r.flags.map(x => x.t).join(' · '))}">${I('alert')}${r.flags.length}</span>` : ''}</td><td class="r">${r.responses}${r.participants ? ' / ' + r.participants : ''}</td></tr>`;
+  return `<div class="head"><div class="t"><h1>Performance</h1><p class="anchor">Lo que cambió en la gente y en el negocio del cliente, con su evidencia.</p></div></div>
+    <div class="ktiles k4"><div class="kt"><span class="k">AIS promedio</span><span class="v">${sc(all.ais)}</span><span class="s">${all.n} proyecto(s) con dato · de 100</span></div>
+      <div class="kt"><span class="k">Evaluación completa</span><span class="v">${all.complete}</span><span class="s">de ${all.rows.length} con plan</span></div>
+      <div class="kt"><span class="k">Respuestas de participantes</span><span class="v">${resp}</span><span class="s">anónimas</span></div>
+      <div class="kt"><span class="k">Participación</span><span class="v">${part === null ? 'N/D' : A.fmtPct(part)}</span><span class="s">promedio donde registraste participantes</span></div></div>
+    <div class="card" style="margin-top:14px"><div class="card-h"><h2>${I('star')}Proyectos evaluados</h2><span class="small muted">AIS = Experiencia 10 · Aprendizaje 20 · Transferencia 30 · Resultados 40</span></div>
+      ${all.rows.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>Proyecto</th>${A.PERF_LEVELS.map(L => `<th class="r">${e(L.name)}</th>`).join('')}<th class="r">AIS</th><th>Estado</th><th class="r">Respuestas</th></tr></thead><tbody>${all.rows.map(row).join('')}</tbody></table></div>
+        <p class="tiny muted" style="margin-top:8px">N/A = fuera de alcance · pend. = sin dato todavía · el AIS se calcula solo con lo que aplica y tiene dato; la cobertura dice cuánto falta.</p>` : '<p class="small muted">Todavía no configuras la evaluación de ningún proyecto.</p>'}</div>
+    <div class="card" style="margin-top:14px"><div class="card-h"><h2>${I('plus')}Sin configurar</h2><span class="small muted">${todo.length} proyecto(s) vendidos en los últimos 6 meses</span></div>
+      ${todo.length ? `<div class="list">${todo.slice(0, 30).map(c => `<div class="li"><div class="bd"><b>${e(U.accName(M, c.account_id))} · ${e(ctName(M, c))}</b><span class="small muted">${e(c.folio || '')} · vendido ${e(A.fmtDate(c.contracted_at))}</span></div><button class="btn sm" data-act="pfScope" data-id="${e(c.id)}">Configurar</button></div>`).join('')}</div>` : '<p class="small muted">Todos los proyectos de los últimos 6 meses ya tienen evaluación.</p>'}</div>`;
+};
+A.act.pfGo = d => { location.hash = 'pf-' + d.id; };
+
+A.V.pf = function (M, ctId) {
+  const ct = M.contracts.find(c => c.id === ctId);
+  if (!ct) return `<div class="banner warn">${I('alert')}<div>No encontré ese proyecto. <a href="#performance">Volver a Performance</a></div></div>`;
+  const P = C.perf(M, ctId), plan = P.plan;
+  const head = `<div class="crumb"><a href="#performance">Performance</a>${I('chev')}<span>${e(ct.folio || '')}</span></div>
+    <div class="head"><div class="t"><h1>${e(ctName(M, ct))}</h1><p class="small muted">${e(U.accName(M, ct.account_id))}${ct.end_user ? ' · para ' + e(ct.end_user) : ''} · vendido ${e(A.fmtDate(ct.contracted_at))}</p></div>
+    <div class="acts"><button class="btn" data-act="pfScope" data-id="${e(ctId)}">${I('settings')}Alcance</button></div></div>`;
+  if (!plan) return head + `<div class="card"><p>Este proyecto no tiene evaluación configurada.</p><button class="btn acc" data-act="pfScope" data-id="${e(ctId)}" style="margin-top:10px">Configurar qué se mide</button></div>`;
+  const lvCard = L => { const x = P.lv[L.k]; return `<div class="kt pf-l${x.applies ? '' : ' na'}"><span class="k">${e(L.name)} · ${L.w}%</span><span class="v">${!x.applies ? 'N/A' : sc(x.v)}</span><span class="s">${!x.applies ? 'fuera de alcance' : x.v === null ? 'pendiente' : e(L.ev)}</span>${x.applies && x.v !== null ? `<div class="pf-bar"><i style="width:${Math.max(2, Math.min(100, x.v)).toFixed(0)}%"></i></div>` : ''}</div>`; };
+  const ais = `<div class="card pf-ais"><div class="pf-big"><span class="k">AIS</span><span class="v">${sc(P.ais)}</span><span class="s">${stChip(P.state)} ${P.coverage === null ? '' : `cobertura ${A.fmtPct(P.coverage)} de lo que aplica`}</span></div><div class="ktiles k4">${A.PERF_LEVELS.map(lvCard).join('')}</div>
+    ${P.flags.length ? `<div class="chips" style="margin-top:10px">${P.flags.map(x => `<span class="chip warn">${I('alert')}${e(x.t)}</span>`).join('')}</div>` : ''}</div>`;
+  /* participantes */
+  const R = (M.perfResponses || []).filter(r => r.contract_id === ctId);
+  const q = k => { const v = R.map(r => r[k]).filter(x => x); return v.length ? A.mean(v) : null; };
+  const gl = plan.group_code && !plan.group_closed;
+  const gBtns = !plan.group_code ? `<button class="btn acc sm" data-act="pfGroupLink" data-id="${e(ctId)}">${I('plus')}Crear link del grupo</button>`
+    : `<button class="btn sm" data-act="pfGroupSend" data-id="${e(ctId)}" data-via="wa"${!plan.group_published && real() ? ' disabled title="Publicando…"' : ''}>WhatsApp</button><button class="btn sm" data-act="pfGroupSend" data-id="${e(ctId)}" data-via="copy"${!plan.group_published && real() ? ' disabled' : ''}>Copiar</button><button class="btn ghost sm" data-act="pfGroupClose" data-id="${e(ctId)}" data-closed="${gl ? 1 : 0}">${gl ? 'Cerrar link' : 'Reabrir link'}</button>`;
+  const items = A.PERF_GROUP_Q.map(x => `<tr><td>${e(x.t)}</td><td class="r">${n1(q(x.k))}</td></tr>`).join('');
+  const quotes = R.filter(r => r.valuable || r.apply_first).slice(-8).reverse();
+  const part = `<div class="card"><div class="card-h"><h2>${I('users')}Participantes</h2><span class="small muted">${R.length}${P.participants ? ' de ' + P.participants : ''} respuesta(s) · anónimas</span></div>
+    <div class="li" style="border:0;padding:0 0 10px"><div class="bd"><b>${plan.group_code ? (gl ? 'Link abierto' : 'Link cerrado') : 'Sin link'}</b><span class="small muted">${plan.group_code ? 'Un solo link para todo el grupo; mándalo al cerrar la sesión o el programa.' : 'Créalo al terminar la sesión y compártelo en el grupo.'}${plan.group_sent_at ? ' · enviado ' + e(A.fmtDate(plan.group_sent_at)) : ''}</span></div><div class="cxi-b">${gBtns}</div></div>
+    ${R.length ? `<div class="scroll"><table class="tbl"><thead><tr><th>Enunciado</th><th class="r">Promedio 1–5</th></tr></thead><tbody>${items}<tr><td>Dominio del tema: antes → hoy</td><td class="r">${n1(P.lv.learn.before)} → <b>${n1(P.lv.learn.after)}</b>${P.lv.learn.gain !== null ? ` <span class="small muted">(${P.lv.learn.gain >= 0 ? '+' : ''}${P.lv.learn.gain.toFixed(1)})</span>` : ''}</td></tr></tbody></table></div>
+      ${quotes.length ? `<div class="list" style="margin-top:10px">${quotes.map(r => `<div class="li"><div class="bd">${r.valuable ? `<span class="small"><b>Lo más valioso:</b> ${e(r.valuable)}</span>` : ''}${r.apply_first ? `<span class="small"><b>Lo primero que aplicará:</b> ${e(r.apply_first)}</span>` : ''}</div></div>`).join('')}</div>` : ''}` : ''}
+    ${!real() ? '<p class="tiny muted" style="margin-top:8px">En este entorno los links no se pueden contestar.</p>' : ''}</div>`;
+  /* líder */
+  const links = (M.linksByOpp[ct.opportunity_id] || []).map(l => M.ctById[l.contact_id]).filter(Boolean);
+  const people = links.length ? links : M.contacts.filter(c => c.account_id === ct.account_id);
+  const leaders = (M.perfLeaders || []).filter(l => l.contract_id === ctId);
+  const lRow = c => { const l = leaders.find(x => x.contact_id === c.id && !x.closed); return `<div class="li cxi"><div class="bd"><b>${e(c.name)}</b><span class="small muted">${e(c.title || '')}${l ? `${c.title ? ' · ' : ''}link listo` : ''}</span></div><div class="cxi-b">${l ? `<button class="btn sm" data-act="pfLeaderSend" data-id="${e(l.id)}" data-via="wa"${!l.published && real() ? ' disabled' : ''}>WhatsApp</button><button class="btn sm" data-act="pfLeaderSend" data-id="${e(l.id)}" data-via="mail"${!l.published && real() ? ' disabled' : ''}>Correo</button><button class="btn sm" data-act="pfLeaderSend" data-id="${e(l.id)}" data-via="copy"${!l.published && real() ? ' disabled' : ''}>Copiar</button>` : `<button class="btn sm" data-act="pfLeaderLink" data-ct="${e(ctId)}" data-contact="${e(c.id)}">${I('plus')}Link del líder</button>`}</div></div>`; };
+  const Ob = (M.perfObs || []).filter(o => o.contract_id === ctId).sort((a, b) => (b.at || '').localeCompare(a.at || ''));
+  const lead = `<div class="card"><div class="card-h"><h2>${I('user')}Líder del cliente</h2><button class="btn sm" data-act="pfObserve" data-id="${e(ctId)}">${I('plus')}Registrar observación</button></div>
+    ${people.length ? `<div class="list">${people.map(lRow).join('')}</div>` : '<p class="small muted">Agrega al líder como contacto de la cuenta para mandarle su link.</p>'}
+    ${Ob.length ? `<div class="list" style="margin-top:10px">${Ob.slice(0, 6).map(o => `<div class="li"><div class="bd"><b>${e(A.fmtDate(o.at))} · ${o.source === 'lider' ? 'el líder' : 'tú'}</b><span class="small muted">${A.PERF_LEADER_Q.map(x => `${e(x.t.split(' ').slice(0, 3).join(' '))}… ${o[x.k] || '—'}`).join(' · ')}</span>${o.comment ? `<span class="small">«${e(o.comment)}»</span>` : ''}</div></div>`).join('')}</div>` : `<p class="small muted" style="margin-top:8px">${P.lv.transfer.applies ? 'Sin observaciones todavía: la transferencia sale de aquí.' : 'La transferencia está fuera del alcance de este proyecto.'}</p>`}</div>`;
+  /* KPI */
+  const kp = P.lv.results.kpis;
+  const kTbl = kp.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>Indicador</th><th class="r">Línea base</th><th class="r">Meta</th><th class="r">Último</th><th>Avance hacia la meta</th><th></th></tr></thead><tbody>${kp.map(x => `<tr><td><b>${e(x.k.name)}</b><br><span class="small muted">${e(x.k.unit || '')} · ${x.k.dir === 'down' ? 'mejora bajando' : 'mejora subiendo'}</span></td><td class="r">${x.k.baseline ?? '—'}${x.k.baseline_at ? `<br><span class="tiny muted">${e(A.fmtDate(x.k.baseline_at))}</span>` : ''}</td><td class="r">${x.k.target ?? '—'}${x.k.target_at ? `<br><span class="tiny muted">${e(A.fmtDate(x.k.target_at))}</span>` : ''}</td><td class="r">${x.last ? `${x.last.value}<br><span class="tiny muted">${e(A.fmtDate(x.last.at))} · ${x.last.source === 'lider' ? 'líder' : 'tú'}</span>` : '—'}</td><td>${x.p === null ? '<span class="small muted">' + (x.k.baseline === null || x.k.target === null ? 'falta línea base o meta' : 'sin medición') + '</span>' : `<div class="pf-bar"><i style="width:${Math.max(2, x.p * 100).toFixed(0)}%"></i></div><span class="tiny">${A.fmtPct(x.p)}</span>`}</td><td class="nowrap"><button class="btn sm" data-act="pfMeasure" data-id="${e(x.k.id)}">Medición</button> <button class="btn icon sm" data-act="pfKpi" data-ct="${e(ctId)}" data-id="${e(x.k.id)}" aria-label="Editar indicador">${I('edit')}</button></td></tr>`).join('')}</tbody></table></div>` : `<p class="small muted">${P.lv.results.applies ? 'Define con el cliente sus indicadores al arrancar: sin línea base al inicio, después no se puede inventar.' : 'Resultados está fuera del alcance de este proyecto.'}</p>`;
+  const kpis = `<div class="card"><div class="card-h"><h2>${I('target')}KPI del cliente</h2><button class="btn sm" data-act="pfKpi" data-ct="${e(ctId)}">${I('plus')}Agregar KPI</button></div>${kTbl}</div>`;
+  return head + ais + `<div class="grid g2" style="margin-top:14px;align-items:start">${part}${lead}</div><div style="margin-top:14px">${kpis}</div>`;
+};
+
+/* acciones */
+A.act.pfScope = d => {
+  const M = A.S.model(), ct = M.contracts.find(c => c.id === d.id); if (!ct) return;
+  const cur = A.S.get('perf_plans', 'pp-' + d.id), o = M.oppById[ct.opportunity_id], sug = A.perfScopeFor(o && o.solution ? o.solution.formats : []), s = cur ? cur.scope : sug;
+  U.modal({ title: 'Qué se mide en este proyecto', sub: `${ct.folio || ''} · ${ctName(M, ct)}. Lo sugerido sale del formato vendido; lo que no marques queda como N/A, no como cero.`,
+    body: `<div class="fgrid">${A.PERF_LEVELS.map(L => f(`${L.name} · ${L.w}%`, 'lv_' + L.k, !!s[L.k], { type: 'check', text: { exp: 'Encuesta del grupo: utilidad, facilitación, ritmo, recomendación', learn: 'Encuesta del grupo: aprendizaje percibido y avance antes → hoy', transfer: 'El líder observa si aplican lo visto', results: 'KPI del cliente con línea base y meta' }[L.k], full: true })).join('')}
+      ${f('Participantes', 'participants', cur ? cur.participants : '', { type: 'number', min: 1, opt: true, hint: 'Para medir la participación y limitar respuestas del link.' })}</div>`,
+    onSubmit: v => { const r = A.ops.perfPlan(d.id, { scope: Object.fromEntries(A.PERF_LEVELS.map(L => [L.k, !!v['lv_' + L.k]])), participants: v.participants }); if (!r.ok) return r; setTimeout(() => { location.hash = 'pf-' + d.id; }, 20); return { ok: true, toast: 'Alcance guardado' }; } });
+};
+A.act.pfGroupLink = async d => {
+  const r = A.ops.perfGroupLink(d.id); if (!r.ok) { U.toast((r.errors || ['No se pudo crear el link.'])[0]); return; }
+  A.render(); if (real()) { const s = await A.perfSync(true); U.toast(s.ok ? 'Link del grupo listo' : 'No se pudo publicar el link: ' + (s.error || 'revisa la conexión')); A.render(); } else U.toast('Link creado (no se puede contestar en este entorno)');
+};
+A.act.pfGroupSend = d => {
+  const M = A.S.model(), p = A.S.get('perf_plans', 'pp-' + d.id); if (!p || !p.group_code) return;
+  const ct = M.contracts.find(c => c.id === d.id) || {}, text = msg(M.cfg.perfMsg.group, { proyecto: ctName(M, ct), link: link(p.group_code) });
+  if (d.via === 'wa') window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+  else if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => U.toast('Mensaje con link copiado'), () => U.toast(link(p.group_code)));
+  A.ops.perfGroupSent(d.id); A.render();
+};
+A.act.pfGroupClose = async d => { A.ops.perfGroupClose(d.id, d.closed === '1'); A.render(); if (real()) { await A.perfSync(true); A.render(); } U.toast(d.closed === '1' ? 'Link cerrado: ya no recibe respuestas' : 'Link reabierto'); };
+A.act.pfLeaderLink = async d => {
+  const r = A.ops.perfLeader(d.ct, d.contact); if (!r.ok) { U.toast((r.errors || ['No se pudo crear el link.'])[0]); return; }
+  A.render(); if (real()) { const s = await A.perfSync(true); U.toast(s.ok ? 'Link del líder listo' : 'No se pudo publicar el link: ' + (s.error || 'revisa la conexión')); A.render(); }
+};
+A.act.pfLeaderSend = d => {
+  const M = A.S.model(), l = A.S.get('perf_leaders', d.id); if (!l) return;
+  const c = M.ctById[l.contact_id] || {}, ct = M.contracts.find(x => x.id === l.contract_id) || {};
+  const text = msg(M.cfg.perfMsg.leader, { nombre: l.first_name, proyecto: ctName(M, ct), link: link(l.code) }), enc = encodeURIComponent;
+  if (d.via === 'wa') window.open(`https://wa.me/${phoneWA(c.phone)}?text=${enc(text)}`, '_blank', 'noopener');
+  else if (d.via === 'mail') location.href = `mailto:${c.email ? enc(c.email) : ''}?subject=${enc('Indicadores de ' + ctName(M, ct))}&body=${enc(text)}`;
+  else if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => U.toast('Mensaje con link copiado'), () => U.toast(link(l.code)));
+};
+A.act.pfKpi = d => {
+  const k = (d.id && A.S.get('perf_kpis', d.id)) || {};
+  U.modal({ title: k.id ? 'Editar indicador' : 'Agregar indicador del cliente', sub: 'Defínelo con el cliente al arrancar. La línea base es la situación antes del proyecto; sin ella el avance queda N/D.',
+    body: `<div class="fgrid">${f('Indicador', 'name', k.name || '', { req: true, full: true, ph: 'Conversión de citas a venta' })}${f('Unidad', 'unit', k.unit || '', { type: 'short', opt: true, ph: '%' })}
+      ${f('Mejora cuando', 'dir', k.dir || 'up', { type: 'select', options: [{ k: 'up', name: 'Sube' }, { k: 'down', name: 'Baja' }] })}
+      ${f('Línea base', 'baseline', k.baseline ?? '', { type: 'number', step: 'any', opt: true })}${f('Fecha de la línea base', 'baseline_at', k.baseline_at || '', { type: 'date', opt: true })}
+      ${f('Meta', 'target', k.target ?? '', { type: 'number', step: 'any', opt: true })}${f('Fecha de la meta', 'target_at', k.target_at || '', { type: 'date', opt: true })}</div>`,
+    onSubmit: v => { const r = A.ops.perfKpi(d.ct, Object.assign({ id: k.id }, v)); return r.ok ? { ok: true, toast: 'Indicador guardado' } : r; } });
+};
+A.act.pfMeasure = d => {
+  const k = A.S.get('perf_kpis', d.id); if (!k) return;
+  U.modal({ title: 'Registrar medición', sub: `${k.name}${k.unit ? ' (' + k.unit + ')' : ''} · base ${k.baseline ?? '—'} → meta ${k.target ?? '—'}`,
+    body: `<div class="fgrid">${f('Valor medido', 'value', '', { type: 'number', step: 'any', req: true })}${f('Fecha', 'at', A.today(), { type: 'date' })}${f('Fuente o nota', 'note', '', { type: 'short', opt: true, full: true, ph: 'Reporte de ventas de enero' })}</div>`,
+    onSubmit: v => { const r = A.ops.perfMeasure(d.id, v); return r.ok ? { ok: true, toast: 'Medición guardada' } : r; } });
+};
+A.act.pfObserve = d => U.modal({ title: 'Registrar observación', sub: 'Lo que observas tú en el equipo (1 = nada de acuerdo, 5 = totalmente). Lo que registra el líder desde su link pesa igual.',
+  body: `<div class="fgrid">${A.PERF_LEADER_Q.map(q => f(q.t, q.k, '', { type: 'select', full: true, options: [1, 2, 3, 4, 5].map(n => ({ k: String(n), name: String(n) })), empty: 'Sin calificar' })).join('')}${f('Comentario', 'comment', '', { type: 'textarea', opt: true, full: true })}</div>`,
+  onSubmit: v => { const r = A.ops.perfObserve(d.id, v); return r.ok ? { ok: true, toast: 'Observación guardada' } : r; } });
+
+/* bloque corto en el panel del proyecto (Finanzas) */
+A.perfMini = function (M, ct) {
+  const P = C.perf(M, ct.id);
+  return `<div class="card" style="box-shadow:none"><div class="card-h"><h3>${I('star')}Performance</h3><button type="button" class="lnk" data-act="pfGo" data-id="${e(ct.id)}">${P.plan ? 'Abrir' : 'Configurar'}</button></div>
+    <p class="small muted">${P.plan ? `AIS ${sc(P.ais)} · ${A.PERF_LEVELS.map(L => `${L.name} ${P.lv[L.k].applies ? sc(P.lv[L.k].v) : 'N/A'}`).join(' · ')} · ${P.responses} respuesta(s)` : 'Sin evaluación configurada.'}</p></div>`;
+};
+})();
+
 /* ===== 18_settings.js ===== */
 /* Arewá CRM · Ajustes, importación, exportación y pruebas */
 (function () {
@@ -7297,7 +7677,9 @@ A.settings = {
       ${f('Seguimiento de propuesta: mínimo (días hábiles)', 'proposalMin', c.cadence.proposalMin, { type: 'number', min: 0 })}${f('Seguimiento de propuesta: máximo', 'proposalMax', c.cadence.proposalMax, { type: 'number', min: 0 })}
       ${f('Alerta sin actividad significativa (días)', 'stallDays', c.cadence.stallDays, { type: 'number', min: 1 })}${f('Estancada: días en la misma etapa', 'stageStallDays', c.cadence.stageStallDays || 30, { type: 'number', min: 1 })}
       ${f('Encuesta: recordar tras (días)', 'cxRemind', c.cxInvite.remindDays, { type: 'number', min: 1 })}${f('Encuesta: el link vence en (días)', 'cxExpiry', c.cxInvite.expiryDays, { type: 'number', min: 1, max: 30 })}
-      ${f('Mensaje de la encuesta', 'cxMsg', c.cxInvite.msg, { type: 'textarea', full: true, hint: 'Usa {nombre}, {proyecto} y {link}; se reemplazan al enviar.' })}${f('Muestra mínima para radar CX', 'cxMinN', c.cxMinN, { type: 'number', min: 1 })}
+      ${f('Mensaje de la encuesta', 'cxMsg', c.cxInvite.msg, { type: 'textarea', full: true, hint: 'Usa {nombre}, {proyecto} y {link}; se reemplazan al enviar.' })}
+      ${f('Performance: mensaje para el grupo', 'pfGroupMsg', c.perfMsg.group, { type: 'textarea', full: true, hint: 'Usa {proyecto} y {link}. La evaluación del grupo es anónima.' })}
+      ${f('Performance: mensaje para el líder', 'pfLeaderMsg', c.perfMsg.leader, { type: 'textarea', full: true, hint: 'Usa {nombre}, {proyecto} y {link}.' })}${f('Muestra mínima para radar CX', 'cxMinN', c.cxMinN, { type: 'number', min: 1 })}
       ${f('9-box: AOS bajo <', 'aosLow', c.nine.aosLow, { type: 'number' })}${f('9-box: AOS alto ≥', 'aosHigh', c.nine.aosHigh, { type: 'number' })}
       ${f('9-box: prob. baja <', 'pLow', c.nine.pLow, { type: 'number', step: '0.01' })}${f('9-box: prob. alta ≥', 'pHigh', c.nine.pHigh, { type: 'number', step: '0.01' })}
       ${f('VFS · pertinencia', 'vp', c.vfsWeights.pertinence, { type: 'number' })}${f('VFS · cumplimiento', 'vc', c.vfsWeights.compliance, { type: 'number' })}${f('VFS · claridad', 'vl', c.vfsWeights.clarity, { type: 'number' })}${f('VFS · evidencia', 've', c.vfsWeights.evidence, { type: 'number' })}
@@ -7424,11 +7806,12 @@ A.forms.cfgAos = v => {
   return { ok: true, toast: 'Pesos AOS guardados' };
 };
 A.forms.cfgCad = v => {
+  if (!/\{link\}/.test(v.pfGroupMsg || '') || !/\{link\}/.test(v.pfLeaderMsg || '')) return { ok: false, errors: ['Los mensajes de Performance deben incluir {link}.'] };
   if (!/\{link\}/.test(v.cxMsg || '')) return { ok: false, errors: ['El mensaje de la encuesta debe incluir {link}.'] };
   const vw = { pertinence: v.vp, compliance: v.vc, clarity: v.vl, evidence: v.ve };
   if (Math.abs(A.sum(Object.values(vw)) - 100) > 1e-9) return { ok: false, errors: ['Los pesos VFS deben sumar 100.'] };
   if (!(v.aosLow < v.aosHigh) || !(v.pLow < v.pHigh)) return { ok: false, errors: ['Límites del 9-box inválidos.'] };
-  saveCfg({ cadence: Object.assign({}, A.S.cfg.cadence, { metaAdsHours: v.metaAdsHours, directBizDays: v.directBizDays, proposalMin: v.proposalMin, proposalMax: v.proposalMax, stallDays: v.stallDays, stageStallDays: v.stageStallDays }), cxInvite: { msg: v.cxMsg, remindDays: v.cxRemind, expiryDays: Math.min(30, v.cxExpiry || 30) }, cxMinN: v.cxMinN, nine: { aosLow: v.aosLow, aosHigh: v.aosHigh, pLow: v.pLow, pHigh: v.pHigh }, vfsWeights: vw, vfsWindow: v.vfsWindow, vfsVersion: v.vfsVersion }, 'cadencias y umbrales');
+  saveCfg({ cadence: Object.assign({}, A.S.cfg.cadence, { metaAdsHours: v.metaAdsHours, directBizDays: v.directBizDays, proposalMin: v.proposalMin, proposalMax: v.proposalMax, stallDays: v.stallDays, stageStallDays: v.stageStallDays }), cxInvite: { msg: v.cxMsg, remindDays: v.cxRemind, expiryDays: Math.min(30, v.cxExpiry || 30) }, perfMsg: { group: v.pfGroupMsg, leader: v.pfLeaderMsg }, cxMinN: v.cxMinN, nine: { aosLow: v.aosLow, aosHigh: v.aosHigh, pLow: v.pLow, pHigh: v.pHigh }, vfsWeights: vw, vfsWindow: v.vfsWindow, vfsVersion: v.vfsVersion }, 'cadencias y umbrales');
   return { ok: true, toast: 'Guardado' };
 };
 A.forms.cfgGates = v => {
@@ -8204,6 +8587,39 @@ t('Encuesta con link: un código por contacto, enviar, recordar y recibir la res
   ok(A.calc.alerts(S.model()).some(a => a.t === 'Respuesta baja en la encuesta'), 'Avisa la calificación baja');
   A.ops.cxReviewed(fb.id, 'Llamé y aclaramos'); ok(!A.calc.alerts(S.model()).some(a => a.t === 'Respuesta baja en la encuesta'));
   eq(A.ops.cxIngest([{ code: r.invite.code, response: { understood: 1 } }]).low.length, 0, 'Una respuesta por código');
+}));
+t('Performance: AIS con alcance, cobertura, KPI hacia la meta y alertas', () => A.withTestStore(S => {
+  const o = mkOpp(S, { stage: 'won', solution: { formats: ['Taller'] } });
+  S.put('contracts', { id: 'ct-p1', opportunity_id: o.id, account_id: o.account_id, value_net: 10000, contracted_at: '2027-02-01', concept: 'Taller de liderazgo' });
+  eq(A.calc.perf(S.model(), 'ct-p1').state, 'sin_plan');
+  const pl = A.ops.perfPlan('ct-p1', { participants: 10 }); ok(pl.ok);
+  eq(JSON.stringify(pl.plan.scope), JSON.stringify({ exp: true, learn: true, transfer: false, results: false }), 'Taller: experiencia y aprendizaje');
+  eq(A.calc.perf(S.model(), 'ct-p1').state, 'pendiente');
+  const g = A.ops.perfGroupLink('ct-p1'); ok(/^[A-HJ-NP-Z2-9]{8}$/.test(g.plan.group_code)); eq(A.ops.perfGroupLink('ct-p1').plan.group_code, g.plan.group_code, 'Un link por proyecto');
+  const ing = A.ops.perfIngest([
+    { id: 1, code: g.plan.group_code, kind: 'grupo', created_at: '2027-02-05T10:00:00Z', payload: { utility: 5, facilitation: 5, pace: 5, recommend: 5, developed: 2, apply: 2, before: 2, after: 3, valuable: 'Las dinámicas' } },
+    { id: 2, code: g.plan.group_code, kind: 'grupo', created_at: '2027-02-05T11:00:00Z', payload: { utility: 5, facilitation: 4, pace: 5, recommend: 5, developed: 3, apply: 3, before: 1, after: 4 } },
+    { id: 3, code: 'NOEXISTE', kind: 'grupo', payload: { utility: 1 } }]);
+  eq(ing.done.join(','), '1,2'); eq(A.ops.perfIngest([{ id: 1, code: g.plan.group_code, kind: 'grupo', payload: { utility: 1 } }]).done.join(','), '1', 'No duplica');
+  let P = A.calc.perf(S.model(), 'ct-p1');
+  near(P.lv.exp.v, 96.875); near(P.lv.learn.v, 37.5); near(P.lv.learn.gain, 2); eq(P.responses, 2);
+  near(P.ais, (96.875 * 10 + 37.5 * 20) / 30); eq(P.state, 'completo'); near(P.coverage, 1); near(P.reach, 0.3);
+  ok(P.flags.some(f => f.k === 'exp_hi_learn_lo'), 'Alta satisfacción con bajo aprendizaje');
+  A.ops.perfPlan('ct-p1', { scope: { transfer: true, results: true } });
+  P = A.calc.perf(S.model(), 'ct-p1'); eq(P.state, 'provisional'); near(P.coverage, 0.3);
+  ok(!A.ops.perfKpi('ct-p1', { name: 'Conversión', dir: 'up', baseline: 20, target: 15 }).ok, 'Meta incoherente con la dirección');
+  const k1 = A.ops.perfKpi('ct-p1', { name: 'Conversión', unit: '%', dir: 'up', baseline: 20, target: 30 }).kpi;
+  const k2 = A.ops.perfKpi('ct-p1', { name: 'Quejas', dir: 'down', baseline: 40, target: 20 }).kpi;
+  A.ops.perfMeasure(k1.id, { value: 25, at: '2027-03-01' }); A.ops.perfMeasure(k2.id, { value: 50, at: '2027-03-01' });
+  const ld = A.ops.perfLeader('ct-p1', A.ops.saveContact({ name: 'Marta Ruiz', account_id: o.account_id }).id).leader; eq(ld.first_name, 'Marta');
+  A.ops.perfIngest([{ id: 9, code: ld.code, kind: 'lider', created_at: '2027-03-10T09:00:00Z', payload: { applies: 2, changes: 2, direction: 3, comment: 'Les cuesta', measures: [{ kpi_id: k2.id, value: 30 }, { kpi_id: 'otro', value: 1 }] } }]);
+  P = A.calc.perf(S.model(), 'ct-p1');
+  near(P.lv.results.kpis.find(x => x.k.id === k1.id).p, 0.5); near(P.lv.results.kpis.find(x => x.k.id === k2.id).p, 0.5, 'Bajar también es avance cuando la meta es bajar');
+  near(P.lv.results.v, 50); near(P.lv.transfer.v, 25); eq(P.state, 'completo');
+  near(P.ais, (96.875 * 10 + 37.5 * 20 + 25 * 30 + 50 * 40) / 100);
+  eq(S.all('perf_measures').filter(m => m.source === 'lider').length, 1, 'Ignora KPI ajeno');
+  ok(!A.ops.perfObserve('ct-p1', { applies: 9 }).ok);
+  eq(JSON.stringify(A.perfScopeFor(['Conferencia'])), JSON.stringify({ exp: true, learn: false, transfer: false, results: false }));
 }));
 t('CX: sin respuestas N/D; índice = (media−1)/4×100', () => {
   const r0 = A.calc.cx([{ invited_at: '2027-01-01' }]);

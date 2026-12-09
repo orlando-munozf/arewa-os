@@ -305,6 +305,39 @@ t('Encuesta con link: un código por contacto, enviar, recordar y recibir la res
   A.ops.cxReviewed(fb.id, 'Llamé y aclaramos'); ok(!A.calc.alerts(S.model()).some(a => a.t === 'Respuesta baja en la encuesta'));
   eq(A.ops.cxIngest([{ code: r.invite.code, response: { understood: 1 } }]).low.length, 0, 'Una respuesta por código');
 }));
+t('Performance: AIS con alcance, cobertura, KPI hacia la meta y alertas', () => A.withTestStore(S => {
+  const o = mkOpp(S, { stage: 'won', solution: { formats: ['Taller'] } });
+  S.put('contracts', { id: 'ct-p1', opportunity_id: o.id, account_id: o.account_id, value_net: 10000, contracted_at: '2027-02-01', concept: 'Taller de liderazgo' });
+  eq(A.calc.perf(S.model(), 'ct-p1').state, 'sin_plan');
+  const pl = A.ops.perfPlan('ct-p1', { participants: 10 }); ok(pl.ok);
+  eq(JSON.stringify(pl.plan.scope), JSON.stringify({ exp: true, learn: true, transfer: false, results: false }), 'Taller: experiencia y aprendizaje');
+  eq(A.calc.perf(S.model(), 'ct-p1').state, 'pendiente');
+  const g = A.ops.perfGroupLink('ct-p1'); ok(/^[A-HJ-NP-Z2-9]{8}$/.test(g.plan.group_code)); eq(A.ops.perfGroupLink('ct-p1').plan.group_code, g.plan.group_code, 'Un link por proyecto');
+  const ing = A.ops.perfIngest([
+    { id: 1, code: g.plan.group_code, kind: 'grupo', created_at: '2027-02-05T10:00:00Z', payload: { utility: 5, facilitation: 5, pace: 5, recommend: 5, developed: 2, apply: 2, before: 2, after: 3, valuable: 'Las dinámicas' } },
+    { id: 2, code: g.plan.group_code, kind: 'grupo', created_at: '2027-02-05T11:00:00Z', payload: { utility: 5, facilitation: 4, pace: 5, recommend: 5, developed: 3, apply: 3, before: 1, after: 4 } },
+    { id: 3, code: 'NOEXISTE', kind: 'grupo', payload: { utility: 1 } }]);
+  eq(ing.done.join(','), '1,2'); eq(A.ops.perfIngest([{ id: 1, code: g.plan.group_code, kind: 'grupo', payload: { utility: 1 } }]).done.join(','), '1', 'No duplica');
+  let P = A.calc.perf(S.model(), 'ct-p1');
+  near(P.lv.exp.v, 96.875); near(P.lv.learn.v, 37.5); near(P.lv.learn.gain, 2); eq(P.responses, 2);
+  near(P.ais, (96.875 * 10 + 37.5 * 20) / 30); eq(P.state, 'completo'); near(P.coverage, 1); near(P.reach, 0.3);
+  ok(P.flags.some(f => f.k === 'exp_hi_learn_lo'), 'Alta satisfacción con bajo aprendizaje');
+  A.ops.perfPlan('ct-p1', { scope: { transfer: true, results: true } });
+  P = A.calc.perf(S.model(), 'ct-p1'); eq(P.state, 'provisional'); near(P.coverage, 0.3);
+  ok(!A.ops.perfKpi('ct-p1', { name: 'Conversión', dir: 'up', baseline: 20, target: 15 }).ok, 'Meta incoherente con la dirección');
+  const k1 = A.ops.perfKpi('ct-p1', { name: 'Conversión', unit: '%', dir: 'up', baseline: 20, target: 30 }).kpi;
+  const k2 = A.ops.perfKpi('ct-p1', { name: 'Quejas', dir: 'down', baseline: 40, target: 20 }).kpi;
+  A.ops.perfMeasure(k1.id, { value: 25, at: '2027-03-01' }); A.ops.perfMeasure(k2.id, { value: 50, at: '2027-03-01' });
+  const ld = A.ops.perfLeader('ct-p1', A.ops.saveContact({ name: 'Marta Ruiz', account_id: o.account_id }).id).leader; eq(ld.first_name, 'Marta');
+  A.ops.perfIngest([{ id: 9, code: ld.code, kind: 'lider', created_at: '2027-03-10T09:00:00Z', payload: { applies: 2, changes: 2, direction: 3, comment: 'Les cuesta', measures: [{ kpi_id: k2.id, value: 30 }, { kpi_id: 'otro', value: 1 }] } }]);
+  P = A.calc.perf(S.model(), 'ct-p1');
+  near(P.lv.results.kpis.find(x => x.k.id === k1.id).p, 0.5); near(P.lv.results.kpis.find(x => x.k.id === k2.id).p, 0.5, 'Bajar también es avance cuando la meta es bajar');
+  near(P.lv.results.v, 50); near(P.lv.transfer.v, 25); eq(P.state, 'completo');
+  near(P.ais, (96.875 * 10 + 37.5 * 20 + 25 * 30 + 50 * 40) / 100);
+  eq(S.all('perf_measures').filter(m => m.source === 'lider').length, 1, 'Ignora KPI ajeno');
+  ok(!A.ops.perfObserve('ct-p1', { applies: 9 }).ok);
+  eq(JSON.stringify(A.perfScopeFor(['Conferencia'])), JSON.stringify({ exp: true, learn: false, transfer: false, results: false }));
+}));
 t('CX: sin respuestas N/D; índice = (media−1)/4×100', () => {
   const r0 = A.calc.cx([{ invited_at: '2027-01-01' }]);
   eq(r0.index, null); eq(r0.n, 0); eq(r0.responseRate, 0);
